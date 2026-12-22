@@ -33,14 +33,16 @@ function useProgram(gl, U) {
   const loc = gl.getAttribLocation(U.pr, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
 }
 
-/** Animate `frag` on `canvas`. Returns { stop, set } or null when WebGL is unavailable.
-    budget = most pixels drawn per frame; still = draw one frame only (battery saver). */
+/** Animate `frag` on `canvas`. Returns { stop, set, setScene } or null when WebGL is unavailable.
+    budget = most pixels drawn per frame; still = draw one frame only (battery saver).
+    setScene(frag) switches to another shader: it compiles in the background while the current scene
+    keeps playing, and compiled scenes are kept, so switching back to a theme is instant. */
 export function startLive(canvas, frag, { night = 0, warm = 0, horizon = .5, scale = .6, fps = 30, still = false, budget = 560000 } = {}) {
   const gl = canvas.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: false })
-  if (!gl) return null
+  if (!gl || gl.isContextLost()) return null
   const par = gl.getExtension('KHR_parallel_shader_compile')
-  const P = beginProgram(gl, frag)
-  let U = null, failed = false
+  const cache = new Map()          // frag -> { P, U }
+  let U = null, want = null        // what is drawn now / what we are switching to
   const reduce = still || matchMedia('(prefers-reduced-motion: reduce)').matches
   let raf = 0, last = 0, prev = 0, stopped = false, ema = 1000 / 60, slow = 0, fast = 0, q = 1
   const t0 = performance.now()
@@ -48,6 +50,20 @@ export function startLive(canvas, frag, { night = 0, warm = 0, horizon = .5, sca
   const ptr = { x: 0, y: 0, tx: 0, ty: 0 }
   const onMove = e => { ptr.tx = (e.clientX / innerWidth) * 2 - 1; ptr.ty = -((e.clientY / innerHeight) * 2 - 1) }
   addEventListener('pointermove', onMove, { passive: true })
+  const request = f => {
+    if (!cache.has(f)) cache.set(f, { P: beginProgram(gl, f), U: null, failed: false })
+    want = f
+  }
+  const resolve = () => {          // swap in the wanted scene once it has compiled
+    if (want === null) return
+    const e = cache.get(want)
+    if (e.failed) { want = null; return }
+    if (!e.U) {
+      if (par && !gl.getProgramParameter(e.P.pr, par.COMPLETION_STATUS_KHR)) return
+      try { e.U = finishProgram(gl, e.P) } catch (x) { e.failed = true; console.warn('live scene', x); want = null; return }
+    }
+    U = e.U; useProgram(gl, U); want = null
+  }
   const size = () => {
     const r = canvas.getBoundingClientRect()
     let s = Math.min(1.5, devicePixelRatio || 1) * scale
@@ -63,11 +79,9 @@ export function startLive(canvas, frag, { night = 0, warm = 0, horizon = .5, sca
     raf = requestAnimationFrame(draw)
     if (prev) ema += ((now - prev) - ema) * .05
     prev = now
-    if (!U) {
-      if (failed) return
-      if (par && !gl.getProgramParameter(P.pr, par.COMPLETION_STATUS_KHR)) return // still compiling in the background
-      try { U = finishProgram(gl, P); useProgram(gl, U) } catch (e) { failed = true; console.warn('live scene', e); stopped = true; return }
-    }
+    if (gl.isContextLost()) return
+    resolve()
+    if (!U) return
     if (document.hidden || now - last < 1000 / fps - 2) return
     last = now
     // dynamic resolution: steady frames slower than ~22 fps -> draw fewer pixels
@@ -83,14 +97,17 @@ export function startLive(canvas, frag, { night = 0, warm = 0, horizon = .5, sca
     gl.uniform2f(U.ptr, ptr.x, ptr.y)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     canvas.classList.add('ready')
-    if (reduce) { stopped = true; cancelAnimationFrame(raf) }
+    if (reduce && want === null) { stopped = true; cancelAnimationFrame(raf) }
   }
+  const wake = () => { if (stopped) { stopped = false; last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw) } }
+  const redraw = () => { if (reduce) wake() }
+  request(frag)
   raf = requestAnimationFrame(draw)
-  const redraw = () => { if (reduce && !failed) { stopped = false; last = 0; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw) } }
   addEventListener('resize', redraw)
   return {
     stop() { stopped = true; cancelAnimationFrame(raf); removeEventListener('pointermove', onMove); removeEventListener('resize', redraw); gl.getExtension('WEBGL_lose_context')?.loseContext() },
-    set(o) { Object.assign(opts, o); redraw() }
+    set(o) { Object.assign(opts, o); redraw() },
+    setScene(f) { if (cache.get(f)?.U === U && U) return; request(f); wake() }
   }
 }
 

@@ -118,9 +118,10 @@ function useClip(theme, dark) {
 export function LiveScene({ theme, night, motion = true }) {
   const ref = useRef(null), sc = useRef(null)
   useEffect(() => {
-    sc.current = startScene(theme, ref.current, { night: night ? 1 : 0, scale: theme === 'ocean' ? .7 : .6, fps: 30, still: !motion })
-    return () => sc.current?.stop()
-  }, [theme, motion]) // eslint-disable-line
+    sc.current = startScene(theme, ref.current, { night: night ? 1 : 0, scale: .6, fps: 30, still: !motion })
+    return () => { sc.current?.stop(); sc.current = null }
+  }, [motion]) // eslint-disable-line
+  useEffect(() => { sc.current?.setScene(SCENES[theme]) }, [theme])
   useEffect(() => { sc.current?.set({ night: night ? 1 : 0 }) }, [night])
   return <canvas ref={ref} className="live-scene" aria-hidden />
 }
@@ -132,7 +133,7 @@ export function Background({ theme, mode, motion = true }) {
     <div className={'bg bg-' + theme + ' has-clip' + (clip.dark ? ' clip-dark' : '')} aria-hidden>
       <video className="bg-clip" src={clip.src} autoPlay={motion} muted loop playsInline preload="auto" disablePictureInPicture />
     </div>)
-  return <div className={'bg bg-' + theme + ' is-live'} aria-hidden><LiveScene theme={theme} night={dark} motion={motion} /></div>
+  return <div className={'bg bg-' + theme + ' is-live'} aria-hidden><LiveScene key={motion ? 'live' : 'still'} theme={theme} night={dark} motion={motion} /></div>
 }
 
 export function PaperDecor({ theme }) {
