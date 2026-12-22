@@ -6,6 +6,7 @@ import { Plus } from 'lucide-react'
 import { GALLERY } from '../lib/themes'
 import { strokePath } from '../lib/ink'
 import { preview } from './Shell'
+import { buildDecor } from '../lib/galleryDecor'
 
 const MAX = 48 // most recent notes shown in the hall (the LIST view shows everything)
 const TW = 480, TH = Math.round(480 * 1.36)
@@ -106,11 +107,6 @@ function labelCanvas(n, P) {
 
 /* ---------- textures for the hall ---------- */
 const tex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t }
-function gradTex(stops) {
-  const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d')
-  const g = x.createLinearGradient(0, 0, 0, 256); stops.forEach(([o, col]) => g.addColorStop(o, col)); x.fillStyle = g; x.fillRect(0, 0, 4, 256)
-  return tex(c)
-}
 function radialTex(inner, outer, a) {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')
   const g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, inner); g.addColorStop(a, inner); g.addColorStop(1, outer)
@@ -164,17 +160,15 @@ export default function NoteGallery({ notes, theme, mode, open, onNew, headline,
     const PW = 1.36, PH = PW * 1.36, PY = 1.95
     scene.fog = new THREE.Fog(new THREE.Color(P.wall), 10, 46)
 
-    const light = !!P.light
-    const outer = new THREE.Mesh(track(new THREE.CylinderGeometry(R, R, H, 160, 1, true)), track(new THREE.MeshBasicMaterial({ side: THREE.BackSide,
-      map: track(gradTex([[0, shade(P.wall, light ? .92 : .75)], [.2, P.wallHi], [.6, P.wallHi], [.86, P.wall], [1, shade(P.wall, light ? .9 : .65)]])) })))
-    outer.position.y = H / 2; scene.add(outer)
-    const inner = new THREE.Mesh(track(new THREE.CylinderGeometry(RIN, RIN, H, 120, 1, true)), track(new THREE.MeshBasicMaterial({
-      map: track(gradTex([[0, shade(P.wall, light ? .9 : .7)], [.3, P.wallHi], [.8, P.wall], [1, shade(P.wall, light ? .88 : .62)]])) })))
+    const light = !!P.light, night = mode === 'dark'
+    const NI = Math.round(N * 2 / 3)
+    const decor = buildDecor({ scene, theme, night, R, RIN, H, N, NI, track })
+    const shadeMat = map => track(new THREE.MeshBasicMaterial({ map, color: night ? 0x5e5e66 : 0xffffff }))
+    const outer = new THREE.Mesh(track(new THREE.CylinderGeometry(R, R, H, 160, 1, true)), shadeMat(decor.outerMap))
+    outer.material.side = THREE.BackSide; outer.position.y = H / 2; scene.add(outer)
+    const inner = new THREE.Mesh(track(new THREE.CylinderGeometry(RIN, RIN, H, 120, 1, true)), shadeMat(decor.innerMap))
     inner.position.y = H / 2; scene.add(inner)
-    const fc = document.createElement('canvas'); fc.width = fc.height = 512; const fx = fc.getContext('2d')
-    const fg = fx.createRadialGradient(256, 256, 256 * RIN / R, 256, 256, 256); fg.addColorStop(0, shade(P.floor, .85)); fg.addColorStop(.55, P.floor); fg.addColorStop(1, shade(P.floor, .9))
-    fx.fillStyle = fg; fx.fillRect(0, 0, 512, 512)
-    const floor = new THREE.Mesh(track(new THREE.CircleGeometry(R, 160)), track(new THREE.MeshBasicMaterial({ map: track(tex(fc)) })))
+    const floor = new THREE.Mesh(track(new THREE.CircleGeometry(R, 160)), shadeMat(decor.floorMap))
     floor.rotation.x = -Math.PI / 2; scene.add(floor)
     const ceil = new THREE.Mesh(track(new THREE.CircleGeometry(R, 160)), track(new THREE.MeshBasicMaterial({ color: shade(P.wall, light ? .95 : .85), side: THREE.BackSide })))
     ceil.rotation.x = -Math.PI / 2; ceil.position.y = H; scene.add(ceil)
@@ -190,7 +184,6 @@ export default function NoteGallery({ notes, theme, mode, open, onNew, headline,
 
     const frames = [], slots = []
     for (let s = 0; s < N; s++) slots.push({ side: 'out', a: s * STEP, idx: s % list.length })
-    const NI = Math.round(N * 2 / 3)
     for (let k = 0; k < NI; k++) slots.push({ side: 'in', a: (k + .5) * Math.PI * 2 / NI, idx: (k + Math.min(4, list.length - 1)) % list.length })
     slots.forEach(({ side, a, idx }, s) => {
       const g = new THREE.Group(), rr = side === 'out' ? R - .02 : RIN + .02
@@ -335,6 +328,7 @@ export default function NoteGallery({ notes, theme, mode, open, onNew, headline,
       else if (st.mode === 'walk') { const k = reduce ? 1 : 1 - Math.exp(-dt / .36); st.th += (st.thTarget - st.th) * k; st.pose = walkPose() }
       else if (st.mode === 'glide') { const g = st.glide, t = g.dur ? Math.min(1, (now - g.t0) / g.dur) : 1; st.pose = glidePose(g.from, g.to, t); if (t >= 1) { st.glide = null; g.then && g.then() } }
       applyPose(st.pose)
+      decor.update(now)
       const r = rectOf()
       if (st.mode === 'focus' && pill) {
         const fine = matchMedia('(pointer:fine)').matches
