@@ -1,0 +1,61 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { getFileBytes } from '../lib/db'
+import { openPdf } from '../lib/pdf'
+import { InkLayer, InkToolbar, useInkTools, useStrokeHistory } from './Ink'
+
+const W = 1000
+
+function Page({ doc, num, strokes, commit, t }) {
+  const canvas = useRef(null)
+  const [h, setH] = useState(1294)
+  const [vis, setVis] = useState(false)
+  const box = useRef(null)
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setVis(true), { rootMargin: '600px' })
+    io.observe(box.current); return () => io.disconnect()
+  }, [])
+  useEffect(() => {
+    if (!vis) return
+    let task
+    doc.getPage(num).then(page => {
+      const vp1 = page.getViewport({ scale: 1 })
+      const scale = (W / vp1.width) * Math.min(2, window.devicePixelRatio || 1)
+      const vp = page.getViewport({ scale })
+      const c = canvas.current
+      c.width = vp.width; c.height = vp.height
+      setH(W * vp1.height / vp1.width)
+      task = page.render({ canvasContext: c.getContext('2d'), viewport: vp, canvas: c })
+    })
+    return () => task?.cancel?.()
+  }, [vis, doc, num])
+  return (
+    <div className="pdf-page" ref={box} style={{ aspectRatio: `${W} / ${h}` }}>
+      <canvas ref={canvas} />
+      <InkLayer strokes={strokes} commit={commit} tool={t.tool} color={t.color} size={t.size} width={W} height={h} className="pdf-ink" />
+      <span className="page-num">{num}</span>
+    </div>)
+}
+
+export default function PdfNote({ note, update }) {
+  const t = useInkTools()
+  const [doc, setDoc] = useState(null)
+  const [err, setErr] = useState('')
+  const ann = note.pdf?.ann || {}
+  const h = useStrokeHistory(ann, a => update(n => ({ pdf: { ...n.pdf, ann: a } })))
+  useEffect(() => {
+    let alive = true
+    getFileBytes(note.pdf.fileId).then(b => b ? openPdf(b) : Promise.reject(new Error('PDF file missing')))
+      .then(d => alive && setDoc(d)).catch(e => setErr(e.message))
+    return () => { alive = false }
+  }, [note.pdf.fileId])
+  return (
+    <div className="pdf-note">
+      <InkToolbar {...t} withSelect onUndo={h.undo} onRedo={h.redo} />
+      {err && <div className="hint">{err}</div>}
+      {!doc && !err && <div className="hint">Opening PDF...</div>}
+      <div className="pdf-pages">
+        {doc && Array.from({ length: doc.numPages }, (_, i) =>
+          <Page key={i} doc={doc} num={i + 1} t={t} strokes={ann[i + 1] || []} commit={s => h.commit({ ...ann, [i + 1]: s })} />)}
+      </div>
+    </div>)
+}

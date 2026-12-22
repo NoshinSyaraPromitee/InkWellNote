@@ -1,0 +1,66 @@
+import { useEffect, useRef, useState } from 'react'
+import { useVault, getFileBlob } from '../lib/db'
+
+/** { [id]: {url,type,name} } object URLs for a note's (decrypted) files */
+export function useFileUrls(noteId) {
+  const { files } = useVault()
+  const mine = files.filter(f => f.noteId === noteId)
+  const [map, setMap] = useState({})
+  const key = mine.map(f => f.id).join(',')
+  useEffect(() => {
+    let alive = true
+    const m = {}
+    ;(async () => {
+      for (const f of mine) {
+        const blob = await getFileBlob(f.id)
+        if (!alive) return
+        if (blob) m[f.id] = { url: URL.createObjectURL(blob), type: blob.type, name: f.name }
+      }
+      if (alive) setMap({ ...m })
+    })()
+    return () => { alive = false; Object.values(m).forEach(v => URL.revokeObjectURL(v.url)) }
+    // eslint-disable-next-line
+  }, [key])
+  return map
+}
+
+export function useRecorder(onDone) {
+  const [rec, setRec] = useState(null)
+  const [secs, setSecs] = useState(0)
+  const timer = useRef()
+  const start = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mr = new MediaRecorder(stream)
+      const chunks = []
+      mr.ondataavailable = e => chunks.push(e.data)
+      mr.onstop = () => {
+        stream.getTracks().forEach(t => t.stop())
+        clearInterval(timer.current); setSecs(0)
+        onDone(new Blob(chunks, { type: (mr.mimeType || 'audio/webm').split(';')[0] }))
+      }
+      mr.start(); setRec(mr)
+      timer.current = setInterval(() => setSecs(s => s + 1), 1000)
+    } catch (e) { alert('Microphone unavailable: ' + e.message + '\n(Needs HTTPS or localhost.)') }
+  }
+  const stop = () => { rec?.stop(); setRec(null) }
+  return { recording: !!rec, secs, start, stop }
+}
+
+export function useDictation(onText) {
+  const [on, setOn] = useState(false)
+  const r = useRef(null)
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+  const start = () => {
+    if (!SR) return alert('Speech recognition is not supported in this browser.')
+    const rec = new SR()
+    rec.continuous = true; rec.interimResults = false; rec.lang = 'en-US'
+    rec.onresult = e => {
+      for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) onText(e.results[i][0].transcript.trim() + ' ')
+    }
+    rec.onend = () => setOn(false)
+    rec.start(); r.current = rec; setOn(true)
+  }
+  const stop = () => { r.current?.stop(); setOn(false) }
+  return { on, start, stop, supported: !!SR }
+}

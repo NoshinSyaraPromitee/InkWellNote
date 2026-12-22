@@ -1,0 +1,258 @@
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Zap } from 'lucide-react'
+import { useVault, createNote, addFile, updateFileMeta, getFileBytes, today, uid, vaultExists, isUnlocked, lock, flush } from './lib/db'
+import { openPdf, pdfText } from './lib/pdf'
+import { ocrImage } from './lib/ocr'
+import { loader } from './lib/loader'
+import { safeUrl, str } from './lib/safe'
+import { THEMES, migrateTheme } from './lib/themes'
+import { Background, Scene } from './components/Decor'
+import { Header, Sidebar, NoteGrid, NoteList, EmptyState, TemplatePicker, ViewToggle } from './components/Shell'
+import NoteView from './components/NoteView'
+import { GraphView, TasksView, CalendarView, SearchView } from './components/Views'
+import { QuickCapture, SettingsView } from './components/Misc'
+import { penState } from './components/Ink'
+import Gate from './components/Gate'
+import PaperLoader from './components/PaperLoader'
+
+const NoteGallery = lazy(() => import('./components/NoteGallery'))
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+const DEFAULTS = { theme: 'library', mode: 'light', penOnly: false, userName: '', homeView: 'gallery', autoLock: 5, lockOnHide: false, blurOnHide: true, splash: true, liveBg: true }
+const loadSettings = () => {
+  try { const s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('inkwell-settings')) }; return { ...s, theme: migrateTheme(s.theme), autoLock: Number.isFinite(+s.autoLock) ? +s.autoLock : 5 } }
+  catch { return DEFAULTS }
+}
+
+/* Read what Android's share sheet / app shortcuts sent us, then clean the address bar. */
+function readEntry() {
+  const u = new URL(location.href), p = u.searchParams
+  const out = { share: null, action: p.get('new') }
+  if (u.pathname === '/share' || p.get('url') || p.get('text')) {
+    const text = str(p.get('text') || '', 5000)
+    const url = safeUrl(p.get('url') || (text.match(/https?:\/\/\S+/) || [])[0] || '')
+    out.share = { title: str(p.get('title') || 'Web clip', 200).replace(/[\r\n]+/g, ' '), text: url ? text.replace(p.get('url') || url, '').trim() : text, url }
+  }
+  if ([...p.keys()].length || u.pathname !== '/') history.replaceState(null, '', '/')
+  return out
+}
+
+class GalleryBoundary extends React.Component {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
+
+export default function App() {
+  const [settings, setSettingsRaw] = useState(loadSettings)
+  const setSettings = s => { setSettingsRaw(s); try { localStorage.setItem('inkwell-settings', JSON.stringify(s)) } catch { /* ignore */ } }
+  const [hasVault, setHasVault] = useState(null)
+  const [unlocked, setUnlocked] = useState(isUnlocked())
+  const [introDone, setIntroDone] = useState(reduce || settings.splash === false)
+  const [leaving, setLeaving] = useState(false)
+  const entry = useRef(null)
+  if (!entry.current) entry.current = readEntry()
+
+  useEffect(() => { document.documentElement.dataset.theme = settings.theme }, [settings.theme])
+  useEffect(() => { vaultExists().then(setHasVault).catch(() => setHasVault(false)) }, [])
+  useEffect(() => { if (!introDone) { const t = setTimeout(() => setIntroDone(true), 1300); return () => clearTimeout(t) } }, [introDone])
+
+  const lockNow = async () => {
+    dispatchEvent(new Event('inkwell-flush'))
+    await flush()
+    lock(); setLeaving(false); setUnlocked(false); setHasVault(true)
+  }
+  const onUnlocked = () => { setUnlocked(true); setLeaving(true); setTimeout(() => setLeaving(false), reduce ? 0 : 900) }
+
+  // auto-lock after inactivity, and (optionally) when the app goes to the background
+  useEffect(() => {
+    if (!unlocked) return
+    let lastActive = Date.now(), hiddenAt = 0
+    const poke = () => { lastActive = Date.now() }
+    const evs = ['pointerdown', 'keydown', 'wheel', 'touchstart']
+    evs.forEach(e => addEventListener(e, poke, { passive: true }))
+    const iv = setInterval(() => { if (settings.autoLock > 0 && Date.now() - lastActive > settings.autoLock * 60000) lockNow() }, 10000)
+    const vis = () => {
+      document.documentElement.classList.toggle('privacy-blur', document.hidden && settings.blurOnHide)
+      if (document.hidden) { hiddenAt = Date.now(); if (settings.lockOnHide) lockNow() }
+      else if (hiddenAt && settings.autoLock > 0 && Date.now() - hiddenAt > settings.autoLock * 60000) lockNow()
+    }
+    document.addEventListener('visibilitychange', vis)
+    return () => { evs.forEach(e => removeEventListener(e, poke)); clearInterval(iv); document.removeEventListener('visibilitychange', vis) }
+    // eslint-disable-next-line
+  }, [unlocked, settings.autoLock, settings.lockOnHide, settings.blurOnHide])
+
+  const showGate = !unlocked || leaving
+  // one live scene for the whole app: it starts on the lock screen and keeps running after you unlock
+  return <>
+    <div className={`stage theme-${settings.theme} mode-${settings.mode}`}>
+      <Background theme={settings.theme} mode={settings.mode} motion={settings.liveBg !== false} />
+    </div>
+    {unlocked && <Main settings={settings} setSettings={setSettings} lockNow={lockNow} entry={entry} />}
+    {showGate && <Gate theme={settings.theme} mode={settings.mode} hasVault={hasVault} intro={!reduce && settings.splash !== false}
+      ready={introDone} leaving={unlocked && leaving} onUnlocked={onUnlocked} />}
+    <PaperLoader />
+  </>
+}
+
+function Main({ settings, setSettings, lockNow, entry }) {
+  const [view, setView] = useState('home')
+  const [filter, setFilter] = useState({ kind: 'all' })
+  const [noteId, setNoteId] = useState(null)
+  const [q, setQ] = useState('')
+  const [picker, setPicker] = useState(false)
+  const [quick, setQuick] = useState(null)
+  const [menu, setMenu] = useState(false)
+  const pdfInput = useRef(null), scanInput = useRef(null)
+  const vault = useVault()
+  const notebooks = vault.notebooks
+  const notes = useMemo(() => vault.notes.filter(n => !n.trashed), [vault.notes])
+  const trash = useMemo(() => vault.notes.filter(n => n.trashed), [vault.notes])
+  const theme = settings.theme
+  const split = THEMES[theme].split
+  const homeView = settings.homeView === 'list' ? 'list' : 'gallery'
+
+  useEffect(() => { penState.seen = !!settings.penOnly }, [settings.penOnly])
+
+  const open = id => { setNoteId(id); setView('note'); setMenu(false); history.pushState({ id }, '') }
+  const closeNote = () => history.back()
+  useEffect(() => {
+    const onPop = e => { if (e.state?.id) { setNoteId(e.state.id); setView('note') } else { setNoteId(null); setView('home') } }
+    addEventListener('popstate', onPop)
+    return () => removeEventListener('popstate', onPop)
+  }, [])
+
+  const make = async (type, extra = {}) => {
+    const nbId = filter.kind === 'notebook' ? filter.value : null
+    const n = await createNote(type, { notebookId: nbId, ...extra })
+    open(n.id); return n
+  }
+  const openTitle = title => {
+    const n = notes.find(x => x.title.trim().toLowerCase() === title.trim().toLowerCase())
+    if (n) open(n.id)
+    else if (confirm(`Create note "${title.slice(0, 120)}"?`)) make('doc', { title: title.slice(0, 300) })
+  }
+  const quickSave = async text => {
+    setQuick(null)
+    if (!text.trim()) return
+    const first = text.split('\n')[0].replace(/^- \[ \] /, '').slice(0, 50)
+    await createNote('doc', { title: first || 'Quick note', body: text, tags: ['quick'] })
+  }
+
+  // share target + home-screen shortcuts (handled once, after unlocking)
+  useEffect(() => {
+    const e = entry.current; if (!e) return
+    entry.current = { share: null, action: null }
+    if (e.share) {
+      const { title, text, url } = e.share
+      const body = `> ${(text || title).replace(/\n/g, '\n> ')}\n\n${url ? `Source: <${url}>\n\n` : ''}Clipped ${new Date().toLocaleString()}`
+      createNote('doc', { title: 'Clip: ' + title, body, tags: ['clip'] }).then(n => open(n.id))
+    }
+    if (e.action === 'quick') setQuick({})
+    if (e.action === 'checklist') setQuick({ checklist: true })
+    if (e.action === 'ink') make('ink', { title: 'Ink ' + today() })
+  }, []) // eslint-disable-line
+
+  useEffect(() => {
+    const k = e => { if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'n') { e.preventDefault(); setQuick({}) } }
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k)
+  }, [])
+
+  const pick = t => {
+    setPicker(false)
+    if (t.type === 'pdf') return pdfInput.current.click()
+    if (t.type === 'scan') return scanInput.current.click()
+    make(t.type, t.make ? t.make() : {})
+  }
+  const importPdf = file => loader.run('Opening your PDF', async () => {
+    const id = uid()
+    const f = await addFile(id, file, file.name)
+    if (f.type !== 'application/pdf') throw new Error('That file is not a PDF.')
+    const doc = await openPdf(await getFileBytes(f.id))
+    const text = await pdfText(doc)
+    await createNote('pdf', { id, title: file.name.replace(/\.pdf$/i, '').slice(0, 200), pdf: { fileId: f.id, pages: doc.numPages, text, ann: {} }, tags: ['pdf'] })
+    open(id)
+  }).catch(e => alert('Could not import PDF: ' + e.message))
+  const importScan = file => loader.run('Scanning your page', async () => {
+    const id = uid()
+    const f = await addFile(id, file, 'scan-' + today())
+    if (!f.type.startsWith('image/')) throw new Error('That file is not an image.')
+    const text = await ocrImage(file).catch(() => '')
+    await updateFileMeta(f.id, { text })
+    await createNote('doc', { id, title: 'Scan ' + today(), body: `![[file:${f.id}|scan]]\n\n**Scanned text:**\n${text}`, ocrText: text, tags: ['scan'] })
+    open(id)
+  }).catch(e => alert('Scan failed: ' + e.message))
+
+  const tagCounts = useMemo(() => {
+    const c = {}; notes.forEach(n => (n.tags || []).forEach(t => { c[t] = (c[t] || 0) + 1 }))
+    return Object.fromEntries(Object.entries(c).sort((a, b) => b[1] - a[1]))
+  }, [notes])
+  const counts = { all: notes.length, pinned: notes.filter(n => n.pinned).length, trash: trash.length }
+  const filtered = useMemo(() => {
+    if (filter.kind === 'trash') return trash
+    if (filter.kind === 'notebook') {
+      const ids = new Set([filter.value]); let grew = true
+      while (grew) { grew = false; notebooks.forEach(b => { if (ids.has(b.parentId) && !ids.has(b.id)) { ids.add(b.id); grew = true } }) }
+      return notes.filter(n => ids.has(n.notebookId))
+    }
+    if (filter.kind === 'tag') return notes.filter(n => (n.tags || []).includes(filter.value))
+    if (filter.kind === 'pinned') return notes.filter(n => n.pinned)
+    if (filter.kind === 'recent') return notes.slice(0, 20)
+    return [...notes].sort((a, b) => b.pinned - a.pinned)
+  }, [notes, trash, filter, notebooks])
+  const nav = THEMES[theme].nav
+  const gridTitle = filter.kind === 'notebook' ? notebooks.find(b => b.id === filter.value)?.name
+    : filter.kind === 'tag' ? '#' + filter.value : filter.kind === 'pinned' ? nav.pinned[0] : filter.kind === 'recent' ? nav.drafts[0]
+    : filter.kind === 'trash' ? nav.trash[0] : nav.all[0]
+  const toggle = <ViewToggle value={homeView} onChange={v => setSettings({ ...settings, homeView: v })} />
+
+  const listView = split
+    ? <div className={'split' + (view === 'note' && noteId ? ' has-note' : '')}>
+        <NoteList theme={theme} notes={filtered} open={open} activeId={view === 'note' ? noteId : null} onNew={() => setPicker(true)} title={filter.kind === 'all' ? '' : gridTitle} toggle={toggle} />
+        <div className="detail">
+          <Scene theme={theme} />
+          {view === 'note' && noteId ? <NoteView key={noteId} id={noteId} notes={notes} notebooks={notebooks} theme={theme} open={open} openTitle={openTitle} close={closeNote} />
+            : <EmptyState theme={theme} onNew={() => setPicker(true)} />}
+        </div>
+      </div>
+    : <NoteGrid theme={theme} notes={filtered} open={open} title={gridTitle} notebooks={notebooks} toggle={toggle} />
+  const galleryView = (
+    <GalleryBoundary fallback={listView}>
+      <Suspense fallback={<div className="gallery-wait">Opening the library...</div>}>
+        <NoteGallery notes={filtered} theme={theme} mode={settings.mode} open={open} onNew={() => setPicker(true)}
+          headline={filter.kind === 'all' ? 'THE NOTE LIBRARY' : String(gridTitle || '').toUpperCase()} toggle={toggle} />
+      </Suspense>
+    </GalleryBoundary>)
+
+  let main, full = false
+  if (view === 'home' && homeView === 'gallery') { main = galleryView; full = true }
+  else if (split && (view === 'home' || view === 'note')) { main = listView; full = true }
+  else if (view === 'note' && noteId) main = <NoteView key={noteId} id={noteId} notes={notes} notebooks={notebooks} theme={theme} open={open} openTitle={openTitle} close={closeNote} />
+  else if (view === 'graph') main = <GraphView notes={notes} open={open} />
+  else if (view === 'tasks') main = <TasksView notes={notes} open={open} />
+  else if (view === 'calendar') main = <CalendarView notes={notes} open={open} createDaily={d => {
+    const ex = notes.find(n => n.date === d && (n.tags || []).includes('journal'))
+    ex ? open(ex.id) : make('doc', { title: d, date: d, tags: ['journal'], body: '## Notes\n\n\n## Tasks\n- [ ] \n' })
+  }} />
+  else if (view === 'search') main = <SearchView notes={notes} q={q} open={open} />
+  else if (view === 'settings') main = <SettingsView settings={settings} setSettings={setSettings} lockNow={lockNow} />
+  else main = listView
+
+  return (
+    <div className={`app theme-${theme} mode-${settings.mode}${split ? ' layout-split' : ''}`}>
+      <div className="frame">
+        <Header theme={theme} onNew={() => setPicker(true)} q={q} setQ={v => { setQ(v.slice(0, 200)); setView('search') }} onMenu={() => setMenu(m => !m)} onSearch={() => setView('search')}
+          mode={settings.mode} setMode={m => setSettings({ ...settings, mode: m })} userName={settings.userName} onLock={lockNow} />
+        <div className="body">
+          <Sidebar theme={theme} view={view} setView={setView} filter={filter} setFilter={setFilter} notebooks={notebooks} tagCounts={tagCounts} counts={counts} open={menu} close={() => setMenu(false)} />
+          {menu && <div className="scrim" onClick={() => setMenu(false)} />}
+          <main className={'main' + (full ? ' full' : '')}>{main}</main>
+        </div>
+      </div>
+      <button className="fab" onClick={() => setQuick({})} title="Quick capture (Ctrl+Shift+N)"><Zap /></button>
+      {picker && <TemplatePicker onPick={pick} onClose={() => setPicker(false)} />}
+      {quick && <QuickCapture initialChecklist={quick.checklist} onSave={quickSave} onClose={() => setQuick(null)} />}
+      <input ref={pdfInput} type="file" accept="application/pdf" hidden onChange={e => { e.target.files[0] && importPdf(e.target.files[0]); e.target.value = '' }} />
+      <input ref={scanInput} type="file" accept="image/*" capture="environment" hidden onChange={e => { e.target.files[0] && importScan(e.target.files[0]); e.target.value = '' }} />
+    </div>)
+}

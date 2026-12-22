@@ -1,0 +1,91 @@
+import { marked } from 'marked'
+import katex from 'katex'
+import DOMPurify from 'dompurify'
+
+marked.setOptions({ gfm: true, breaks: true })
+
+const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+
+function tex(src, display) {
+  try { return katex.renderToString(src, { displayMode: display, throwOnError: false, trust: false, maxSize: 50, maxExpand: 500 }) }
+  catch { return esc(src) }
+}
+
+function youtubeId(url) {
+  const m = url.match(/^https:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/)|youtu\.be\/)([\w-]{11})(?:[?&#]|$)/)
+  return m && m[1]
+}
+
+/* ---------- XSS guard: everything rendered from Markdown passes through these rules ---------- */
+const YT = /^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}$/
+const SAFE_HREF = /^(?:https?:|mailto:)/i
+const SAFE_SRC = /^(?:blob:|data:image\/(?:png|jpe?g|gif|webp);base64,)/i
+DOMPurify.addHook('uponSanitizeElement', (node, data) => {
+  if (data.tagName === 'iframe' && !YT.test(node.getAttribute?.('src') || '')) node.remove()
+  if (data.tagName === 'input' && node.getAttribute?.('type') !== 'checkbox') node.remove()
+})
+DOMPurify.addHook('afterSanitizeAttributes', node => {
+  if (node.tagName === 'A') {
+    const href = node.getAttribute('href')
+    if (href && !(SAFE_HREF.test(href) || (href.startsWith('blob:') && node.hasAttribute('download')))) node.removeAttribute('href')
+    if (node.getAttribute('href')) { node.setAttribute('target', '_blank'); node.setAttribute('rel', 'noopener noreferrer nofollow') }
+  }
+  if ((node.tagName === 'IMG' || node.tagName === 'AUDIO' || node.tagName === 'VIDEO') && node.hasAttribute('src') && !SAFE_SRC.test(node.getAttribute('src'))) node.removeAttribute('src')
+  if (node.tagName === 'IFRAME') {
+    node.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation')
+    node.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
+    node.setAttribute('allow', 'encrypted-media; picture-in-picture; fullscreen')
+    node.setAttribute('loading', 'lazy')
+  }
+  // inline styles are only kept on maths (KaTeX needs them)
+  if (node.hasAttribute?.('style') && !(node.closest && node.closest('.katex'))) node.removeAttribute('style')
+})
+const PURIFY = {
+  ADD_TAGS: ['iframe'], ADD_ATTR: ['allowfullscreen', 'data-wiki', 'data-task', 'target', 'download'],
+  FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select', 'object', 'embed', 'base', 'meta', 'link'],
+  FORBID_ATTR: ['srcset', 'action', 'formaction', 'xlink:href'],
+  // DOMPurify's default rule plus blob: (attachments); the hooks above narrow href/src further
+  ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|blob):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+  ALLOW_DATA_ATTR: false
+}
+
+/** fileUrls: { [fileId]: { url, type, name } } */
+export function renderMarkdown(src, fileUrls = {}) {
+  const stash = []
+  const keep = html => { stash.push(html); return `@@K${stash.length - 1}@@` }
+  let s = (src || '').replace(/@@K\d+@@/g, '')
+  s = s.replace(/```[\s\S]*?```/g, m => keep(marked.parse(m)))
+  s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, t) => keep(tex(t, true)))
+  s = s.replace(/(^|[^\\$])\$([^$\n]+?)\$/g, (_, p, t) => p + keep(tex(t, false)))
+  s = s.replace(/!\[\[file:([\w]+)(?:\|([^\]]*))?\]\]/g, (_, id, name) => {
+    const f = fileUrls[id]
+    if (!f) return keep(`<span class="missing">[attachment ${esc(name || id)}]</span>`)
+    if (f.type.startsWith('image/')) return keep(`<img src="${f.url}" alt="${esc(f.name)}">`)
+    if (f.type.startsWith('audio/')) return keep(`<div class="audio"><span>${esc(name || f.name)}</span><audio controls src="${f.url}"></audio></div>`)
+    if (f.type.startsWith('video/')) return keep(`<video controls src="${f.url}"></video>`)
+    return keep(`<a href="${f.url}" download="${esc(f.name)}">${esc(f.name)}</a>`)
+  })
+  s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_, t, label) =>
+    keep(`<a class="wikilink" data-wiki="${esc(t.trim())}">${esc(label || t)}</a>`))
+  s = s.replace(/^\s*(https?:\/\/\S+)\s*$/gm, (line, url) => {
+    const id = youtubeId(url)
+    return id ? keep(`<div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="YouTube video" allowfullscreen></iframe></div>`) : line
+  })
+  let html = marked.parse(s)
+  let ti = 0
+  html = html.replace(/<input (checked="" )?disabled="" type="checkbox">/g, (_, c) =>
+    `<input type="checkbox" data-task="${ti++}" ${c ? 'checked' : ''}>`)
+  html = html.replace(/@@K(\d+)@@/g, (_, i) => stash[+i] ?? '')
+  return DOMPurify.sanitize(html, PURIFY)
+}
+
+/** Standalone HTML for "Publish": everything escaped + sanitised, strict CSP inside the file. */
+export function publishHtml(title, md) {
+  const body = renderMarkdown(md).replace(/<iframe[\s\S]*?<\/iframe>/g, '')
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src data:">
+<title>${esc(title)}</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>body{max-width:760px;margin:40px auto;padding:0 20px;font:17px/1.7 Georgia,serif;color:#2b2218;background:#f6eedb}h1,h2,h3{font-family:Georgia,serif}table{border-collapse:collapse}td,th{border:1px solid #c9b48a;padding:6px 10px}img,video{max-width:100%}code,pre{background:#efe3c6;padding:2px 5px;border-radius:4px}</style></head>
+<body><h1>${esc(title)}</h1>${body}</body></html>`
+}

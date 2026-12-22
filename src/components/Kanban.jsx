@@ -1,0 +1,46 @@
+import React, { useState } from 'react'
+import { Plus, Trash2, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { uid } from '../lib/db'
+
+export default function Kanban({ note, update }) {
+  const cols = note.kanban.columns
+  const set = columns => update({ kanban: { columns } })
+  const [drag, setDrag] = useState(null)
+
+  const editCol = (ci, patch) => set(cols.map((c, i) => i === ci ? { ...c, ...patch } : c))
+  const editCard = (ci, id, patch) => editCol(ci, { cards: cols[ci].cards.map(k => k.id === id ? { ...k, ...patch } : k) })
+  const moveCard = (from, id, to, beforeId) => {
+    if (to < 0 || to >= cols.length) return
+    const card = cols[from].cards.find(k => k.id === id)
+    const next = cols.map(c => ({ ...c, cards: c.cards.filter(k => k.id !== id) }))
+    const tgt = next[to].cards
+    const idx = beforeId ? tgt.findIndex(k => k.id === beforeId) : -1
+    idx < 0 ? tgt.push(card) : tgt.splice(idx, 0, card)
+    set(next)
+  }
+  return (
+    <div className="kanban">
+      {cols.map((c, ci) => (
+        <div key={c.id} className="kcol" onDragOver={e => e.preventDefault()}
+          onDrop={() => drag && moveCard(drag.ci, drag.id, ci)}>
+          <div className="kcol-head">
+            <input value={c.title} onChange={e => editCol(ci, { title: e.target.value })} />
+            <span className="count">{c.cards.length}</span>
+            <button onClick={() => confirm('Delete column?') && set(cols.filter((_, i) => i !== ci))}><X size={14} /></button>
+          </div>
+          {c.cards.map(k => (
+            <div key={k.id} className="kcard paper-card" draggable onDragStart={() => setDrag({ ci, id: k.id })}
+              onDragOver={e => e.preventDefault()} onDrop={e => { e.stopPropagation(); drag && moveCard(drag.ci, drag.id, ci, k.id); setDrag(null) }}>
+              <textarea value={k.text} rows={2} onChange={e => editCard(ci, k.id, { text: e.target.value })} placeholder="Card..." />
+              <div className="kcard-foot">
+                <input type="date" value={k.due || ''} onChange={e => editCard(ci, k.id, { due: e.target.value })} />
+                <button onClick={() => moveCard(ci, k.id, ci - 1)}><ChevronLeft size={14} /></button>
+                <button onClick={() => moveCard(ci, k.id, ci + 1)}><ChevronRight size={14} /></button>
+                <button onClick={() => editCol(ci, { cards: c.cards.filter(x => x.id !== k.id) })}><Trash2 size={14} /></button>
+              </div>
+            </div>))}
+          <button className="add-card" onClick={() => editCol(ci, { cards: [...c.cards, { id: uid(), text: '' }] })}><Plus size={14} /> Add card</button>
+        </div>))}
+      <button className="kcol add-col" onClick={() => set([...cols, { id: uid(), title: 'New column', cards: [] }])}><Plus /> Column</button>
+    </div>)
+}

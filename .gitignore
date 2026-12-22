@@ -1,0 +1,9 @@
+node_modules
+dist
+public/vendor
+.vercel
+.env*
+*.keystore
+*.jks
+signing-key-info.txt
+*.zip

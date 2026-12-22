@@ -1,0 +1,105 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { ArrowLeft, Star, StarOff, Share2, Trash2, Download, Globe, CalendarDays, ArchiveRestore } from 'lucide-react'
+import { getNote, saveNote, deleteNote, trashNote, restoreNote } from '../lib/db'
+import { backlinks } from '../lib/text'
+import { publishHtml } from '../lib/markdown'
+import { PaperDecor } from './Decor'
+import DocEditor from './DocEditor'
+import InkNote from './InkNote'
+import CanvasBoard from './CanvasBoard'
+import Kanban from './Kanban'
+import TableNote from './TableNote'
+import PdfNote from './PdfNote'
+
+function TagEditor({ tags, onChange }) {
+  const [v, setV] = useState('')
+  const add = () => { const t = v.trim().replace(/^#/, '').toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 40); if (t && !tags.includes(t)) onChange([...tags, t]); setV('') }
+  return <div className="tags-edit">
+    {tags.map(t => <span key={t} className="tag" onClick={() => onChange(tags.filter(x => x !== t))}>#{t} x</span>)}
+    <input value={v} placeholder="+ tag" onChange={e => setV(e.target.value)} onKeyDown={e => (e.key === 'Enter' || e.key === ',') && (e.preventDefault(), add())} onBlur={add} />
+  </div>
+}
+
+const safeName = s => (s || 'note').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 80)
+function download(name, blob) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = safeName(name); a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+}
+
+function asMarkdown(n) {
+  if (n.type === 'kanban') return n.kanban.columns.map(c => `## ${c.title}\n` + c.cards.map(k => `- [${k.done ? 'x' : ' '}] ${k.text}`).join('\n')).join('\n\n')
+  if (n.type === 'table') {
+    const cols = n.table.columns
+    return `| ${cols.map(c => c.name).join(' | ')} |\n|${cols.map(() => '---').join('|')}|\n` +
+      n.table.rows.map(r => `| ${cols.map(c => r.cells?.[c.id] ?? '').join(' | ')} |`).join('\n')
+  }
+  if (n.type === 'canvas') return n.board.items.map(i => '- ' + (i.text || i.title || i.url || '')).join('\n')
+  return n.body || ''
+}
+
+export default function NoteView({ id, notes, notebooks, theme, close, openTitle, open }) {
+  const [note, setNote] = useState(() => getNote(id))
+  const timer = useRef(), latest = useRef(note)
+  useEffect(() => {
+    const now = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; latest.current && saveNote(latest.current) } }
+    addEventListener('inkwell-flush', now) // fired right before the app locks
+    return () => { removeEventListener('inkwell-flush', now); now() }
+  }, [])
+  const update = p => setNote(n => {
+    const next = { ...n, ...(typeof p === 'function' ? p(n) : p) }
+    latest.current = next
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => { saveNote(latest.current); timer.current = null }, 400)
+    return next
+  })
+  if (!note) return <div className="hint">This note no longer exists.</div>
+  const md = asMarkdown(note)
+  const share = async () => {
+    const text = `# ${note.title}\n\n${md}`
+    try {
+      if (navigator.canShare?.({ files: [new File([text], 'n.md')] })) await navigator.share({ title: note.title, files: [new File([text], safeName(note.title) + '.md', { type: 'text/markdown' })] })
+      else if (navigator.share) await navigator.share({ title: note.title, text })
+      else { await navigator.clipboard.writeText(text); alert('Copied as Markdown') }
+    } catch (e) { /* cancelled */ }
+  }
+  const publish = () => download(note.title + '.html', new Blob([publishHtml(note.title, md)], { type: 'text/html' }))
+  const bl = backlinks(note, notes)
+  const Editor = { doc: DocEditor, ink: InkNote, canvas: CanvasBoard, kanban: Kanban, table: TableNote, pdf: PdfNote }[note.type] || DocEditor
+  const wide = ['canvas', 'kanban', 'table'].includes(note.type)
+  return (
+    <div className={'note-view' + (wide ? ' wide' : '')}>
+      <div className={'paper sheet t-' + note.type}>
+        {!wide && <PaperDecor theme={theme} />}
+        <div className="note-head">
+          <button className="icon" onClick={close} title="Back"><ArrowLeft /></button>
+          <input className="title" value={note.title} maxLength={300} onChange={e => update({ title: e.target.value })} />
+          <div className="note-actions">
+            <button className="icon" onClick={() => update({ pinned: note.pinned ? 0 : 1 })} title="Pin / star">{note.pinned ? <StarOff size={18} /> : <Star size={18} />}</button>
+            <button className="icon" onClick={share} title="Share"><Share2 size={18} /></button>
+            <button className="icon" onClick={() => download(note.title + '.md', new Blob([`# ${note.title}\n\n${md}`], { type: 'text/markdown' }))} title="Export Markdown"><Download size={18} /></button>
+            <button className="icon" onClick={publish} title="Publish as web page"><Globe size={18} /></button>
+            <button className="icon" onClick={async () => {
+              clearTimeout(timer.current); timer.current = null
+              if (note.trashed) { if (!confirm('Delete forever? This cannot be undone.')) return; latest.current = null; await deleteNote(note.id) }
+              else { await saveNote(latest.current); latest.current = null; await trashNote(note.id) }
+              close()
+            }} title={note.trashed ? 'Delete forever' : 'Move to trash'}><Trash2 size={18} /></button>
+          </div>
+        </div>
+        {!!note.trashed && <div className="trash-banner">This note is in the trash.
+          <button className="btn" onClick={async () => { await restoreNote(note.id); update({ trashed: 0 }) }}><ArchiveRestore size={16} /> Restore</button></div>}
+        <div className="note-meta">
+          <select value={note.notebookId || ''} onChange={e => update({ notebookId: e.target.value || null })}>
+            <option value="">No folder</option>
+            {notebooks.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </select>
+          <label className="date"><CalendarDays size={14} /><input type="date" value={note.date || ''} onChange={e => update({ date: e.target.value || null })} /></label>
+          <TagEditor tags={note.tags || []} onChange={tags => update({ tags })} />
+        </div>
+        <Editor note={note} update={update} openTitle={openTitle} />
+        {bl.length > 0 && <div className="backlinks">
+          <b>Linked from</b>{bl.map(b => <a key={b.id} onClick={() => open(b.id)}>{b.title}</a>)}
+        </div>}
+      </div>
+    </div>)
+}
