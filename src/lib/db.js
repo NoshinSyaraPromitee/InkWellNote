@@ -3,7 +3,7 @@
 import Dexie from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { ITER, rand, kdf, newDataKey, wrapKey, unwrapKey, encJSON, decJSON, encBytes, decBytes, aad } from './crypto'
-import { cleanNote, cleanNotebook, safeType, prepareFile, str } from './safe'
+import { cleanNote, cleanNotebook, safeType, prepareFile, sanitizeSvg, str } from './safe'
 
 export const idb = new Dexie('inkwell')
 idb.version(1).stores({ notes: 'id, notebookId, type, updated, pinned, date, *tags', notebooks: 'id, parentId, name', files: 'id, noteId' })
@@ -31,7 +31,9 @@ export const useVault = () => useSyncExternalStore(subscribe, snapshot)
 export const isUnlocked = () => !!key
 export const getNote = id => S.notes.get(id) || null
 export const filesOf = noteId => [...S.files.values()].filter(f => f.noteId === noteId)
-export const fileMeta = id => S.files.get(id) || null
+
+/* Problems the user must see (a failed save, unreadable records) go out as a window event; the app shows a banner. */
+const warn = message => { try { dispatchEvent(new CustomEvent('inkwell-warning', { detail: message })) } catch { /* no window (tests) */ } }
 
 /* ---------------- serialised encrypted writes ---------------- */
 const chains = new Map(), pending = new Set()
@@ -44,7 +46,7 @@ function schedule(kind, id) {
     if (!cur) return table.delete(id)
     if (!key) throw new Error('Vault is locked')
     await table.put({ id, ...(await encJSON(key, cur, aad(kind, id))) })
-  }).catch(e => console.error('save failed', e))
+  }).catch(e => { console.error('save failed', e); warn(/quota/i.test(String(e?.name) + e?.message) ? "Couldn't save your last change: this device is out of space. Free some up, then keep writing." : "Couldn't save your last change. Export a backup to keep your notes safe.") })
   chains.set(k, p); pending.add(p); p.finally(() => pending.delete(p))
   return p
 }
@@ -89,21 +91,23 @@ export async function eraseEverything() {
   idb.close()
   await Dexie.delete('inkwell')
   try { localStorage.clear(); sessionStorage.clear() } catch { /* ignore */ }
-  if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k)
+  if (globalThis.caches) for (const k of await caches.keys()) await caches.delete(k)
 }
 
 async function loadAll() {
   S.notes.clear(); S.notebooks.clear(); S.files.clear()
+  let bad = 0                                  // unreadable records stay in storage untouched, but the user is told
   for (const r of await idb.notes.toArray()) {
-    try { const n = cleanNote(await decJSON(key, r, aad('note', r.id))); if (n) S.notes.set(n.id, n) } catch (e) { console.warn('note unreadable', r.id) }
+    try { const n = cleanNote(await decJSON(key, r, aad('note', r.id))); if (n) S.notes.set(n.id, n) } catch { bad++ }
   }
   for (const r of await idb.notebooks.toArray()) {
-    try { const b = cleanNotebook(await decJSON(key, r, aad('notebook', r.id))); if (b) S.notebooks.set(b.id, b) } catch { /* skip */ }
+    try { const b = cleanNotebook(await decJSON(key, r, aad('notebook', r.id))); if (b) S.notebooks.set(b.id, b) } catch { bad++ }
   }
   for (const r of await idb.files.toArray()) {
-    try { const m = await decJSON(key, r.m, aad('filemeta', r.id)); S.files.set(r.id, { ...m, id: r.id, noteId: r.noteId }) } catch { /* skip */ }
+    try { const m = await decJSON(key, r.m, aad('filemeta', r.id)); S.files.set(r.id, { ...m, id: r.id, noteId: r.noteId }) } catch { bad++ }
   }
   emit()
+  if (bad) warn(`${bad} saved item${bad > 1 ? 's' : ''} could not be decrypted and ${bad > 1 ? 'are' : 'is'} hidden. Nothing was deleted - export a backup before changing anything.`)
 }
 
 /** Encrypt anything left in plaintext by the previous (unencrypted) version of the app. */
@@ -182,6 +186,7 @@ export async function addFile(noteId, blob, name, extra = {}) {
   return putFile(uid(), noteId, bytes, { name: str(name || blob.name || 'file', 200), type, size: bytes.length, created: Date.now(), text: str(extra.text, 1_000_000) })
 }
 export async function addFileBytes(noteId, fileId, bytes, meta) {
+  if (safeType(meta.type) === 'image/svg+xml') bytes = new TextEncoder().encode(sanitizeSvg(new TextDecoder().decode(bytes)))  // SVGs from backups can carry scripts
   return putFile(fileId, noteId, bytes, { name: str(meta.name, 200), type: safeType(meta.type), size: bytes.length, created: meta.created || Date.now(), text: str(meta.text, 1_000_000) })
 }
 export async function updateFileMeta(id, patch) {
@@ -207,7 +212,11 @@ export async function importData({ notes = [], notebooks = [], files = [] }) {
   if (!key) throw new Error('Vault is locked')
   let count = 0
   for (const raw of notebooks) { const b = cleanNotebook(raw); if (b) { S.notebooks.set(b.id, b); schedule('notebook', b.id) } }
-  for (const raw of notes) { const n = cleanNote(raw); if (n) { S.notes.set(n.id, n); schedule('note', n.id); count++ } }
+  for (const raw of notes) {
+    const n = cleanNote(raw)
+    if (!n || (S.notes.get(n.id)?.updated || 0) > n.updated) continue   // never replace a newer version of the same note
+    S.notes.set(n.id, n); schedule('note', n.id); count++
+  }
   for (const f of files) {
     if (!f || typeof f.id !== 'string' || !(f.bytes instanceof Uint8Array)) continue
     await addFileBytes(f.noteId, f.id, f.bytes, f)

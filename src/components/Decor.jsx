@@ -17,10 +17,6 @@ export function Stars({ count = 60, seed = 7, w = 1200, h = 90 }) {
     </svg>)
 }
 
-export function Candle({ style }) {
-  return <div className="candle" style={style}><div className="flame" /><div className="wax" /></div>
-}
-
 export function Pines() {
   const trees = [[10, 70, 40], [40, 80, 55], [75, 70, 38], [105, 85, 60], [140, 75, 42], [170, 80, 50], [205, 72, 36]]
   return (
@@ -165,14 +161,6 @@ export function CardDecor({ theme, i }) {
   return <Constellation style={{ position: 'absolute', right: 8, bottom: 6, opacity: .6 }} />
 }
 
-/* ===================== OCEAN + COTTAGE ===================== */
-
-function Pine({ x, y, h, c }) {
-  return <path d={`M${x} ${y - h} L${x + h * .22} ${y - h * .55} L${x + h * .12} ${y - h * .55} L${x + h * .3} ${y} L${x - h * .3} ${y} L${x - h * .12} ${y - h * .55} L${x - h * .22} ${y - h * .55}Z`} fill={c} />
-}
-
-export function Scene() { return null }
-
 export function SidebarDecor({ theme }) {
   if (theme === 'cottage') return (
     <svg className="side-decor" viewBox="0 0 280 260" aria-hidden>
@@ -188,13 +176,6 @@ export function SidebarDecor({ theme }) {
       <path d="M0 230 Q140 200 280 230 V260 H0Z" fill="#7c9d55" />
     </svg>)
   return null
-}
-
-const THUMBS = {
-  ocean: [
-    ['#7aa4d4', '#2d5a8e', 'waves'], ['#a9c8ec', '#e9f1fb', 'sky'], ['#f2c6b4', '#6f8fb8', 'sunset'], ['#2f6fb0', '#0d2f5a', 'deep']],
-  cottage: [
-    ['#cfdcc0', '#4f7046', 'hills'], ['#d8e3f0', '#f3efe1', 'meadow'], ['#e9d7b8', '#a77b4f', 'tea'], ['#1d2b4a', '#3a4f6e', 'night']]
 }
 
 const SHOTS = {
@@ -216,7 +197,9 @@ function SceneThumb({ theme, shot }) {
     const id = idle(() => {
       const u = sceneStill(theme, 100, 116, shot)
       if (!u) return
-      const st = store(); st[key] = u
+      const st = store(), live = Object.keys(SCENES).map(t => t + SCENES[t].length)
+      for (const k of Object.keys(st)) if (!live.some(p => k.startsWith(p))) delete st[k]   // drop thumbnails of older scene versions
+      st[key] = u
       try { localStorage.setItem(THUMB_KEY, JSON.stringify(st)) } catch { /* storage full: keep in memory */ }
       setUrl(u)
     })
@@ -227,23 +210,7 @@ function SceneThumb({ theme, shot }) {
 
 export function Thumb({ theme, i }) {
   const shots = SHOTS[theme]
-  if (shots) return <SceneThumb theme={theme} shot={shots[i % shots.length]} />
-  const list = THUMBS[theme]; if (!list) return null
-  const [a, b, kind] = list[i % list.length]
-  const id = `t${theme}${i % list.length}`
-  return (
-    <svg className="thumb" viewBox="0 0 100 116" preserveAspectRatio="xMidYMid slice" aria-hidden>
-      <defs><linearGradient id={id} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient></defs>
-      <rect width="100" height="116" fill={`url(#${id})`} />
-      {kind === 'waves' && [0, 1, 2, 3, 4].map(k => <path key={k} d={`M-5 ${50 + k * 14} q12 -8 25 0 t25 0 t25 0 t25 0 t25 0`} stroke="#dbe9f7" strokeWidth="2" fill="none" opacity=".7" />)}
-      {kind === 'sky' && <g fill="#fff">{[[60, 70, 18], [76, 62, 20], [86, 76, 16], [48, 80, 12]].map(([x, y, r], k) => <circle key={k} cx={x} cy={y} r={r} />)}</g>}
-      {kind === 'sunset' && <><rect y="70" width="100" height="46" fill="#5d7fae" /><ellipse cx="50" cy="72" rx="30" ry="3" fill="#fbe1c9" /></>}
-      {kind === 'deep' && [20, 40, 60].map(x => <path key={x} d={`M${x} 0 L${x + 14} 116`} stroke="#9fd0ff" strokeWidth="6" opacity=".15" />)}
-      {kind === 'hills' && <><path d="M0 70 L30 40 L55 66 L80 36 L100 60 V116 H0Z" fill="#9db58e" opacity=".8" />{[20, 45, 75].map(x => <Pine key={x} x={x} y={110} h={50} c="#3d5a35" />)}</>}
-      {kind === 'meadow' && <><path d="M0 80 Q50 66 100 80 V116 H0Z" fill="#9fbf74" />{[15, 35, 55, 75, 90, 25, 65].map((x, k) => <circle key={k} cx={x} cy={90 + (k * 7) % 20} r="3" fill="#fff" />)}</>}
-      {kind === 'tea' && <><ellipse cx="50" cy="86" rx="34" ry="8" fill="#f4ede0" /><path d="M30 60 H70 V78 Q50 92 30 78Z" fill="#fff" /><ellipse cx="50" cy="60" rx="20" ry="5" fill="#9b6a3f" /><path d="M70 64 q10 2 0 12" stroke="#fff" strokeWidth="4" fill="none" /><path d="M47 70 l3 3 l3 -3 a2 2 0 0 0 -3 -2 a2 2 0 0 0 -3 2" fill="#e07a7a" /></>}
-      {kind === 'night' && <><circle cx="62" cy="34" r="12" fill="#fff3c4" /><circle cx="68" cy="30" r="11" fill={a} />{[15, 40, 80].map(x => <Pine key={x} x={x} y={116} h={46} c="#14203a" />)}{[[20, 20], [85, 55], [35, 45]].map(([x, y], k) => <circle key={k} cx={x} cy={y} r="1" fill="#fff" />)}</>}
-    </svg>)
+  return shots ? <SceneThumb theme={theme} shot={shots[i % shots.length]} /> : null
 }
 
 export function EmptyBook({ theme }) {

@@ -105,6 +105,20 @@ function labelCanvas(n, P) {
   return c
 }
 
+/* Drawn prints are kept between rebuilds (the hall rebuilds whenever any note changes),
+   so only new or edited notes are redrawn. Only the current set is kept, so it can't grow. */
+let printCache = new Map()
+function drawPrints(list, P, key) {
+  const next = new Map()
+  const out = list.map(n => {
+    const k = key + (n ? n.id + ':' + n.updated : 'empty')
+    const hit = printCache.get(k) || { c: printCanvas(n, P), l: labelCanvas(n, P) }
+    next.set(k, hit); return hit
+  })
+  printCache = next
+  return out
+}
+
 /* ---------- textures for the hall ---------- */
 const tex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t }
 function radialTex(inner, outer, a) {
@@ -179,7 +193,7 @@ export default function NoteGallery({ notes, theme, mode, open, onNew, headline,
     const GW = PW * 1.75, GH = PH * 1.6, GY = PY + PH * .276
     const haloOut = track(bentPlane(GW, GH, R - .02, 1)), haloIn = track(bentPlane(GW, GH, RIN + .02, -1))
     const shadowGeo = track(new THREE.PlaneGeometry(PW * 1.25, PH * 1.18)), labelGeo = track(new THREE.PlaneGeometry(.92, .92 * 200 / 640))
-    const prints = list.map(n => { const c = printCanvas(n, P); return { c, t: track(tex(c)), l: track(tex(labelCanvas(n, P))) } })
+    const prints = drawPrints(list, P, theme + mode).map(({ c, l }) => ({ c, t: track(tex(c)), l: track(tex(l)) }))
     prints.forEach(p => { p.t.anisotropy = renderer.capabilities.getMaxAnisotropy() })
 
     const frames = [], slots = []

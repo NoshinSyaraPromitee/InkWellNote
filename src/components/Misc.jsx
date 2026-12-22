@@ -56,7 +56,7 @@ export function SettingsView({ settings, setSettings, lockNow }) {
   const doImport = async (f, password) => {
     const r = await loader.run('Unfolding your backup', () => importBackup(f, password))
     if (r === 'needs-password') { setPendingFile(f); return 'This backup is password-protected - enter its password.' }
-    setPendingFile(null); return `Imported ${r} notes.`
+    setPendingFile(null); const done = `Imported ${r} note${r === 1 ? '' : 's'}.`; setMsg(done); return done
   }
   return (
     <div className="view-panel paper settings">
@@ -123,7 +123,7 @@ export function SettingsView({ settings, setSettings, lockNow }) {
         }} />
         {msg && <span className="pass-msg">{msg}</span>}
       </div>
-      {pendingFile && <PassForm fields={['Backup password']} label="Unlock & import" submit={([p]) => doImport(pendingFile, p)} onDone={() => setMsg('')} />}
+      {pendingFile && <PassForm fields={['Backup password']} label="Unlock & import" submit={([p]) => doImport(pendingFile, p)} />}
 
       <h3>Storage</h3>
       <button className="btn" onClick={async () => { const ok = await navigator.storage?.persist?.(); setMsg(ok ? 'Storage is persistent - the browser will not clear your notes.' : 'Browser declined persistent storage (install the app to improve this).') }}>Make storage persistent</button>

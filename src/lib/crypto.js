@@ -2,7 +2,7 @@
 const te = new TextEncoder(), td = new TextDecoder()
 export const ITER = 600000 // OWASP 2023 recommendation for PBKDF2-HMAC-SHA256
 export const rand = n => crypto.getRandomValues(new Uint8Array(n))
-export const cryptoReady = () => !!(window.isSecureContext && window.crypto && crypto.subtle)
+export const cryptoReady = () => !!(globalThis.isSecureContext && globalThis.crypto && crypto.subtle)
 
 export async function kdf(pass, salt, iter = ITER) {
   const base = await crypto.subtle.importKey('raw', te.encode(pass.normalize('NFKC')), 'PBKDF2', false, ['deriveKey'])
@@ -41,7 +41,7 @@ export function unb64(str) {
 async function pipe(bytes, stream) {
   return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer())
 }
-export const gzip = bytes => 'CompressionStream' in window ? pipe(bytes, new CompressionStream('gzip')) : bytes
+export const gzip = bytes => globalThis.CompressionStream ? pipe(bytes, new CompressionStream('gzip')) : bytes
 export const gunzip = bytes => (bytes[0] === 0x1f && bytes[1] === 0x8b) ? pipe(bytes, new DecompressionStream('gzip')) : bytes
 export const utf8 = s => te.encode(s)
 export const fromUtf8 = b => td.decode(b)

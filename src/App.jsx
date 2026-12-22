@@ -6,7 +6,7 @@ import { ocrImage } from './lib/ocr'
 import { loader } from './lib/loader'
 import { safeUrl, str } from './lib/safe'
 import { THEMES, migrateTheme } from './lib/themes'
-import { Background, Scene } from './components/Decor'
+import { Background } from './components/Decor'
 import { Header, Sidebar, NoteGrid, NoteList, EmptyState, TemplatePicker, ViewToggle } from './components/Shell'
 import NoteView from './components/NoteView'
 import { GraphView, TasksView, CalendarView, SearchView } from './components/Views'
@@ -50,6 +50,8 @@ export default function App() {
   const [unlocked, setUnlocked] = useState(isUnlocked())
   const [introDone, setIntroDone] = useState(reduce || settings.splash === false)
   const [leaving, setLeaving] = useState(false)
+  const [warning, setWarning] = useState('')
+  useEffect(() => { const on = e => setWarning(e.detail); addEventListener('inkwell-warning', on); return () => removeEventListener('inkwell-warning', on) }, [])
   const entry = useRef(null)
   if (!entry.current) entry.current = readEntry()
 
@@ -91,6 +93,7 @@ export default function App() {
     {unlocked && <Main settings={settings} setSettings={setSettings} lockNow={lockNow} entry={entry} />}
     {showGate && <Gate theme={settings.theme} mode={settings.mode} hasVault={hasVault} intro={!reduce && settings.splash !== false}
       ready={introDone} leaving={unlocked && leaving} onUnlocked={onUnlocked} />}
+    {warning && <div className="warn-banner" role="alert"><span>{warning}</span><button onClick={() => setWarning('')} aria-label="Dismiss">OK</button></div>}
     <PaperLoader />
   </>
 }
@@ -210,7 +213,6 @@ function Main({ settings, setSettings, lockNow, entry }) {
     ? <div className={'split' + (view === 'note' && noteId ? ' has-note' : '')}>
         <NoteList theme={theme} notes={filtered} open={open} activeId={view === 'note' ? noteId : null} onNew={() => setPicker(true)} title={filter.kind === 'all' ? '' : gridTitle} toggle={toggle} />
         <div className="detail">
-          <Scene theme={theme} />
           {view === 'note' && noteId ? <NoteView key={noteId} id={noteId} notes={notes} notebooks={notebooks} theme={theme} open={open} openTitle={openTitle} close={closeNote} />
             : <EmptyState theme={theme} onNew={() => setPicker(true)} />}
         </div>

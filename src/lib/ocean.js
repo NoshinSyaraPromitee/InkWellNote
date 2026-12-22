@@ -1,6 +1,5 @@
 /* A live, procedural sea rendered with WebGL: sky with sun/moon and drifting clouds, choppy waves,
    Fresnel reflections, sun glitter and foam. No images - everything is computed in the shader. */
-import { startLive, liveStill } from './live'
 const FRAG = `
 precision highp float;
 uniform vec2 uRes; uniform float uTime; uniform float uNight; uniform float uWarm; uniform float uHorizon;
@@ -74,6 +73,3 @@ void main(){
   gl_FragColor=vec4(col,1.);}`
 
 export const OCEAN = FRAG
-
-export const startOcean = (canvas, opts) => startLive(canvas, FRAG, opts)
-export const oceanStill = (w, h, opts) => liveStill('ocean', FRAG, w, h, opts)

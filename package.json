@@ -7,7 +7,8 @@
     "vendor": "node scripts/copy-vendor.mjs",
     "dev": "npm run vendor && vite --host",
     "build": "npm run vendor && vite build",
-    "preview": "vite preview --host"
+    "preview": "vite preview --host",
+    "test": "vitest run"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",
@@ -26,10 +27,8 @@
     "@fontsource/oswald": "^5.2.0",
     "@fontsource/quicksand": "^5.3.0",
     "@fontsource/source-sans-3": "^5.3.1",
-    "@lezer/highlight": "^1.2.5",
     "@tesseract.js-data/eng": "^1.0.0",
     "dexie": "^4.4.0",
-    "dexie-react-hooks": "^4.4.0",
     "dompurify": "^3.4.0",
     "katex": "^0.19.0",
     "lucide-react": "^1.0.0",
@@ -43,7 +42,9 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.0.0",
+    "fake-indexeddb": "^6.2.9",
     "vite": "^8.0.0",
-    "vite-plugin-pwa": "^1.2.0"
+    "vite-plugin-pwa": "^1.2.0",
+    "vitest": "^5.1.2"
   }
 }
