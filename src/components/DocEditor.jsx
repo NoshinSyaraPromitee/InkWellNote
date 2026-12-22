@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { Bold, Italic, Heading1, Heading2, List, ListChecks, Table, Code, Sigma, Link2, Image, Mic, Square,
-  AudioLines, PenLine, Brush, Video, Columns2, Eye, Pencil, Type, Camera } from 'lucide-react'
+  AudioLines, PenLine, Brush, Video, Eye, Pencil, Type, Camera } from 'lucide-react'
 import { renderMarkdown } from '../lib/markdown'
 import { addFile, updateFileMeta } from '../lib/db'
 import { safeUrl } from '../lib/safe'
@@ -9,6 +9,7 @@ import { recognizeStrokes, toLatex, ocrImage } from '../lib/ocr'
 import { loader } from '../lib/loader'
 import { useFileUrls, useRecorder, useDictation } from './Media'
 import { InkLayer, InkToolbar, useInkTools, useStrokeHistory, strokesToSvg } from './Ink'
+import LiveEditor from './LiveEditor'
 
 export function Preview({ body, fileUrls, onToggleTask, onWiki, className }) {
   const html = renderMarkdown(body, fileUrls)
@@ -74,31 +75,26 @@ function SketchModal({ onSave, onClose }) {
 const mdText = s => s.replace(/[[\]()<>`]/g, '')
 
 export default function DocEditor({ note, update, openTitle }) {
-  const ta = useRef(null)
-  const [mode, setMode] = useState(window.innerWidth > 1100 && !document.querySelector('.layout-split') ? 'split' : 'edit')
+  const ed = useRef(null)
+  const [mode, setMode] = useState('edit')
   const [pad, setPad] = useState(false)
   const [sketch, setSketch] = useState(false)
   const fileUrls = useFileUrls(note.id)
   const fileInput = useRef(null), camInput = useRef(null)
 
+  // all text changes go through the editor, so undo/redo and the cursor stay right
+  const ready = () => { if (mode === 'preview') setMode('edit'); return ed.current }
   const insert = (before, after = '', placeholder = '') => {
-    const el = ta.current
-    let s = 0, sel = ''
-    update(n => {
-      const body = n.body || ''
-      s = el ? Math.min(el.selectionStart, body.length) : body.length
-      const e = el ? Math.min(el.selectionEnd, body.length) : body.length
-      sel = body.slice(s, e) || placeholder
-      return { body: body.slice(0, s) + before + sel + after + body.slice(e) }
-    })
-    requestAnimationFrame(() => { if (el) { el.focus(); el.selectionStart = s + before.length; el.selectionEnd = s + before.length + sel.length } })
+    const e = ready(); if (!e) { update(n => ({ body: (n.body || '') + before + placeholder + after })); return }
+    if (after || placeholder) e.wrap(before, after, placeholder); else e.insert(before)
   }
-  const line = prefix => insert('\n' + prefix)
+  const block = text => { const e = ready(); if (e) e.insertBlock(text.replace(/^\n+|\n+$/g, '')); else update(n => ({ body: (n.body || '') + '\n' + text })) }
+  const line = prefix => { const e = ready(); if (e) e.line(prefix); else update(n => ({ body: (n.body || '') + '\n' + prefix })) }
 
   const attach = async (blob, name) => {
     try {
       const f = await addFile(note.id, blob, name)
-      insert(`\n![[file:${f.id}|${mdText(f.name)}]]\n`)
+      block(`![[file:${f.id}|${mdText(f.name)}]]`)
       return f
     } catch (e) { alert(e.message); return null }
   }
@@ -113,28 +109,18 @@ export default function DocEditor({ note, update, openTitle }) {
   const recorder = useRecorder(blob => attach(blob, 'Recording ' + new Date().toLocaleTimeString()))
   const dict = useDictation(t => insert(t))
 
-  const onDrop = async e => {
-    const files = [...e.dataTransfer.files]
-    if (files.length) { e.preventDefault(); return onFiles(files) }
-    const url = safeUrl((e.dataTransfer.getData('text/uri-list') || '').split('\n')[0])
-    const txt = e.dataTransfer.getData('text/plain')
-    if (url) { e.preventDefault(); insert(`\n[${mdText(txt && txt !== url ? txt : url).slice(0, 200)}](${url})\n`) }
-  }
-  const onPaste = e => {
-    const files = [...e.clipboardData.files]
-    if (files.length) { e.preventDefault(); onFiles(files) }
-  }
+  const onDropLink = (url, txt) => insert(`[${mdText(txt && txt !== url ? txt : url).slice(0, 200)}](${url})`)
 
   const tb = [
     [Heading1, () => line('# '), 'Heading'], [Heading2, () => line('## '), 'Subheading'],
     [Bold, () => insert('**', '**', 'bold'), 'Bold'], [Italic, () => insert('*', '*', 'italic'), 'Italic'],
     [List, () => line('- '), 'List'], [ListChecks, () => line('- [ ] '), 'Checklist'],
-    [Table, () => insert('\n| Column | Column |\n|---|---|\n| | |\n'), 'Table'],
-    [Code, () => insert('\n```\n', '\n```\n', 'code'), 'Code'], [Sigma, () => insert('$', '$', 'x^2'), 'Math'],
+    [Table, () => block('| Column | Column |\n|---|---|\n|  |  |'), 'Table'],
+    [Code, () => insert('`', '`', 'code'), 'Code'], [Sigma, () => insert('$', '$', 'x^2'), 'Math'],
     [Link2, () => insert('[[', ']]', 'Note title'), 'Link note'],
     [Image, () => fileInput.current.click(), 'Attach image/file/video'],
     [Camera, () => camInput.current.click(), 'Scan document (OCR)'],
-    [Video, () => insert('\n', '\n', 'https://www.youtube.com/watch?v='), 'Embed video'],
+    [Video, () => block('https://www.youtube.com/watch?v='), 'Embed video'],
     [PenLine, () => setPad(p => !p), 'Handwrite -> text'], [Brush, () => setSketch(true), 'Insert sketch']
   ]
 
@@ -149,15 +135,15 @@ export default function DocEditor({ note, update, openTitle }) {
         {dict.supported && <button className={dict.on ? 'on' : ''} onClick={dict.on ? dict.stop : dict.start} title="Dictate"><AudioLines size={18} /></button>}
         <span className="grow" />
         <button className={mode === 'edit' ? 'on' : ''} onClick={() => setMode('edit')} title="Edit"><Pencil size={18} /></button>
-        <button className={mode === 'split' ? 'on' : ''} onClick={() => setMode('split')} title="Split"><Columns2 size={18} /></button>
         <button className={mode === 'preview' ? 'on' : ''} onClick={() => setMode('preview')} title="Read"><Eye size={18} /></button>
       </div>
       <input ref={fileInput} type="file" multiple hidden onChange={e => { onFiles([...e.target.files]); e.target.value = '' }} />
       <input ref={camInput} type="file" accept="image/*" capture="environment" hidden onChange={e => { e.target.files[0] && onScan(e.target.files[0]); e.target.value = '' }} />
-      {pad && <HandwritePad onInsert={t => insert(t)} onClose={() => setPad(false)} />}
+      {pad && <HandwritePad onInsert={t => (t.startsWith('\n$$') ? block(t) : insert(t))} onClose={() => setPad(false)} />}
       <div className={'doc-body mode-' + mode}>
-        {mode !== 'preview' && <textarea ref={ta} className="md-src" value={note.body || ''} placeholder="Write in Markdown... [[link]] another note, $math$, - [ ] tasks @2026-12-01"
-          onChange={e => update({ body: e.target.value })} onDrop={onDrop} onPaste={onPaste} />}
+        {mode !== 'preview' && <LiveEditor ref={ed} value={note.body || ''} files={fileUrls}
+          placeholder="Start writing... type # for a heading, - for a list, [] for a checkbox"
+          onChange={body => update({ body })} onDropFiles={fs => onFiles(fs)} onPasteFiles={fs => onFiles(fs)} onDropLink={onDropLink} />}
         {mode !== 'edit' && <Preview body={note.body} fileUrls={fileUrls} onWiki={openTitle}
           onToggleTask={i => update({ body: toggleMdTask(note.body, i) })} />}
       </div>

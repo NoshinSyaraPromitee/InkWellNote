@@ -12,7 +12,7 @@ import InstallButton from './InstallButton'
 export const TYPE_ICON = { doc: FileText, ink: PenTool, canvas: Shapes, kanban: KIcon, table: Table2, pdf: FileType2, scan: ScanLine }
 
 export const preview = n => n.type === 'doc'
-  ? (n.body || '').replace(/!\[\[[^\]]*\]\]/g, '').replace(/[#*>`|$\[\]!-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140)
+  ? (n.body || '').replace(/!\[\[[^\]]*\]\]/g, '').replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, '').replace(/[#*>`|$\[\]!-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140)
   : noteText(n).split('\n').slice(1).join(' ').replace(/\s+/g, ' ').trim().slice(0, 120)
 
 function Logo({ theme }) {

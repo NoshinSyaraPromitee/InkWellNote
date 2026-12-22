@@ -56,64 +56,85 @@ void main(){
     float g0=H+.006*noise(vec2(pp.x*20.,0.));
     float z=1./max(H-pp.y+.03,.03);
     float wv=noise(vec2(pp.x*2.5-uTime*.35,z*.3));
-    vec3 gc=mix(vec3(.6,.68,.3),vec3(.3,.48,.16),smoothstep(0.,.4,H-pp.y));
+    vec3 gc=mix(vec3(.56,.64,.3),vec3(.12,.22,.07),smoothstep(0.,.3,H-pp.y));
     gc*=.85+.25*noise(vec2(pp.x*z*2.,z*1.5));
     gc+=vec3(.1,.1,.03)*wv;
     gc=mix(gc,gc*vec3(1.1,.85,.6),uWarm*.5);
     gc=mix(gc,vec3(.035,.06,.07),uNight*.92);
     col=mix(col,mix(gc,haze,.3*smoothstep(.2,0.,H-pp.y)),smoothstep(g0+aa,g0-aa,pp.y));
   }
-  // grass blades + wildflowers, far rows to near rows
+  // grass: thin blades in 16 depth rows, bent by travelling gusts, with seed heads and wildflowers
   float back=exp(-abs(pp.x-sun.x)*1.3)*(1.-uNight);
-  for(int i=0;i<12;i++){
-    float fi=float(i)/11.;
-    float base=mix(.41,-.05,fi*fi*.85+fi*.15);
-    float hgt=mix(.035,.4,fi*fi);
-    if(pp.y<base-hgt*.35||pp.y>base+hgt*1.3)continue;
-    float dens=mix(120.,15.,pow(fi,.7));
+  for(int i=0;i<16;i++){
+    float fi=float(i)/15.;
+    float base=mix(.41,-.06,fi*fi*.8+fi*.2);
+    float hgt=mix(.028,.36,fi*fi);
+    if(pp.y<base-hgt*.3||pp.y>base+hgt*1.35)continue;
+    float dens=mix(330.,62.,pow(fi,.55));
     float px=pp.x+uPtr.x*.014*fi;
-    float cx=px*dens+float(i)*13.7;
-    float ci=floor(cx);
     float yy=pp.y-base;
-    float soft=mix(1.,3.,fi*fi);
-    float ac=aa*dens*soft;
+    // the wind is shared by neighbouring blades: a slow gust front plus flutter
+    float gust=.55*sin(px*1.4-uTime*1.3+fi)+.55*(noise(vec2(px*.7-uTime*.45,fi*3.))-.5)+.25;
+    float bend=hgt*.42*gust;
+    float te=clamp(yy/(hgt*.9),0.,1.);
+    float xs=px-bend*te*te;
+    float cx=xs*dens+float(i)*13.7;
+    float ci=floor(cx);
+    float soft=mix(1.,2.2,fi*fi);
+    float aw=aa*soft;
     for(int k=-2;k<=2;k++){
       float c=ci+float(k);vec2 sd=vec2(c,float(i));
-      float r=hash(sd),r2=hash(sd+17.1),r3=hash(sd+41.7);
-      float h=hgt*(.5+.7*r2);
-      float bx=c+.5+(r-.5)*.9;
-      float wind=.55*sin(c/dens*1.6-uTime*1.5+r*.6)+.7*(noise(vec2(c/dens*.7-uTime*.45,fi*3.))-.5)+.2;
-      float lean=clamp((r3-.5)*1.3+wind*1.5,-1.4,1.4);
-      float tipx=bx+h*dens*lean*.35;
-      float root=hash(sd+29.3)*hgt*.35;
-      h+=root;
-      float t=(yy+root)/h;
+      float r=hash(sd),r2=hash(sd+17.1),r3=hash(sd+41.7),r4=hash(sd+29.3);
+      float seed=step(.94,r4);                       // a few taller seed-head grasses
+      float h=hgt*(.45+.75*r2)*(1.+.35*seed);
+      float root=r*hgt*.3;
+      float bx=(c+.15+.7*r-float(i)*13.7)/dens;      // blade root, screen units
+      float flutter=.04*sin(uTime*(3.+r*4.)+r*30.)*h;
+      float tipOff=bend*(h/hgt)+(r3-.5)*.5*h+flutter;
+      float t=(yy+root)/(h+root);
       if(t>=0.&&t<=1.){
-        float x0=bx+(tipx-bx)*t*t;
-        float w=(.24+.22*r2)*(1.-t)+.025;
-        float dx=cx-x0;
-        float m=smoothstep(w+ac,w-ac*.3,abs(dx));
+        float x0=bx+tipOff*t*t;
+        float w=mix(.0008,.0032,fi)*(.6+.8*r2)*pow(1.-t,.7)+.0002;
+        float dx=px-x0;
+        float m=smoothstep(w+aw,max(w-aw*.5,0.),abs(dx));
         if(m>0.){
-          vec3 bc=mix(vec3(.14,.27,.07),vec3(.52,.7,.24),t);
-          bc=mix(bc,vec3(.74,.7,.34),r2*r2*.6*t);
-          bc*=.72+.38*smoothstep(-w,w,dx);
-          bc*=.5+.5*smoothstep(0.,.45,t);
-          bc+=vec3(.42,.36,.12)*t*t*back*(.3+.7*fi)*(.6+.4*r);
+          float side=dx/max(w,1e-4);
+          vec3 bc=mix(vec3(.07,.16,.05),vec3(.44,.62,.2),smoothstep(0.,.95,t));
+          bc*=mix(vec3(.78,.92,.86),vec3(1.12,1.06,.88),r);               // each blade a slightly different green
+          bc=mix(bc,vec3(.72,.68,.36),(r2*r2*.5+seed*.4)*t);          // some dry, straw-coloured blades
+          bc=mix(bc,bc*vec3(1.1,1.05,.8),r3*.3);
+          bc*=.75+.35*smoothstep(-1.,1.,side);                         // rounded blade, lit from the side
+          bc+=vec3(.16,.18,.1)*smoothstep(.6,0.,abs(side-.25))*t;      // glossy midrib
+          bc*=.45+.55*smoothstep(0.,.4,t);                             // shade at the roots
+          bc+=vec3(.45,.4,.14)*t*t*back*(.3+.7*fi);                    // sun shining through the tips
           bc=mix(bc,bc*vec3(1.15,.8,.55),uWarm*.5);
-          bc=mix(bc,haze,(1.-fi)*.33);
+          bc=mix(bc,haze,(1.-fi)*.38);
           bc=mix(bc,bc*vec3(.1,.13,.22)+vec3(0.,.008,.014),uNight);
           col=mix(col,bc,m);
         }
       }
-      if(r3>.84&&fi>.22){
-        vec2 hp=vec2((tipx-float(i)*13.7)/dens,base+h-root);
-        vec2 dv=vec2(px,pp.y)-hp;float d=length(dv);
-        float fr=mix(.004,.019,fi)*(.8+.4*r);
+      vec2 tip=vec2(bx+tipOff,base+h-root);
+      if(seed>0.&&fi>.2){                              // oat-like seed head
+        vec2 dv=vec2(px,pp.y)-tip;
+        vec2 dir=normalize(vec2(tipOff*2.,h));
+        float al=dot(dv,dir),pr=dot(dv,vec2(-dir.y,dir.x));
+        float len=mix(.006,.04,fi);
+        float hw=len*.16*sin(clamp(-al/len,0.,1.)*3.1416);
+        float sm=step(-len,al)*step(al,0.)*smoothstep(hw+aw,hw-aw*.5,abs(pr));
+        vec3 sc=mix(vec3(.66,.6,.4),vec3(.86,.8,.58),noise(vec2(al*900.,r*9.)));
+        sc+=vec3(.3,.25,.1)*back;
+        sc=mix(sc,haze,(1.-fi)*.38);
+        sc=mix(sc,sc*vec3(.1,.13,.22),uNight);
+        col=mix(col,sc,sm);
+      }
+      if(r3>.9&&fi>.25&&seed<1.){                      // wildflowers
+        vec2 dv=vec2(px,pp.y)-tip;float d=length(dv);
+        float fr=mix(.003,.013,fi)*(.8+.4*r);
         if(d<fr*1.3){
           float kind=hash(sd+5.3),a=atan(dv.y,dv.x);
           float daisy=step(kind,.45);
           float pet=fr*mix(.86+.14*cos(a*5.+r*6.),.7+.3*cos(a*11.+r*6.),daisy);
-          float fm=smoothstep(pet+aa*soft,pet-aa*soft,d);
+          float fm=smoothstep(pet+aw,pet-aw,d);
           vec3 fc=kind<.45?vec3(.97,.96,.92):kind<.64?vec3(.99,.8,.16):kind<.82?vec3(.86,.16,.1):vec3(.62,.5,.86);
           fc=mix(fc,vec3(.95,.7,.12),daisy*smoothstep(fr*.34,fr*.26,d));
           fc*=.72+.38*smoothstep(-fr,fr,dv.y);
@@ -135,7 +156,7 @@ void main(){
     if(r<.55)continue;
     vec2 o=vec2(sin(uTime*(.6+r)+r*40.),cos(uTime*(.5+r)+r*31.))*.3;
     float d=length(f-o);
-    float pollen=smoothstep(.05,0.,d)*(.25+.75*exp(-length(pp-sun)*1.4))*.7;
+    float pollen=smoothstep(.045,0.,d)*(.2+.8*exp(-length(pp-sun)*1.6))*.55*step(.8,r)*smoothstep(.8,.45,pp.y);
     float blink=smoothstep(.2,1.,sin(uTime*(1.1+r)+r*60.));
     float ff=(smoothstep(.06,0.,d)+.5*exp(-d*12.))*blink*smoothstep(.52,.35,pp.y);
     col+=vec3(1.,.97,.85)*pollen*(1.-uNight)+vec3(.8,1.,.4)*ff*uNight*1.3;
