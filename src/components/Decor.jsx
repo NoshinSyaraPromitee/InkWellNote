@@ -119,6 +119,7 @@ export function LiveScene({ theme, night, motion = true }) {
   const ref = useRef(null), sc = useRef(null)
   useEffect(() => {
     sc.current = startScene(theme, ref.current, { night: night ? 1 : 0, scale: .6, fps: 30, still: !motion })
+    sc.current?.preload(Object.values(SCENES))
     return () => { sc.current?.stop(); sc.current = null }
   }, [motion]) // eslint-disable-line
   useEffect(() => { sc.current?.setScene(SCENES[theme]) }, [theme])

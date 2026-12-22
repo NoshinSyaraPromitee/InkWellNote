@@ -63,6 +63,31 @@ export function startLive(canvas, frag, { night = 0, warm = 0, horizon = .5, sca
       try { e.U = finishProgram(gl, e.P) } catch (x) { e.failed = true; console.warn('live scene', x); want = null; return }
     }
     U = e.U; useProgram(gl, U); want = null
+    canvas.dispatchEvent(new Event('scenechange'))
+  }
+  // compile the other themes' scenes one at a time while the tablet is idle,
+  // so switching theme later is an instant swap instead of a fresh compile
+  let warmQ = [], warmT = 0, warmDraw = []
+  const idle = f => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 3000 }) : setTimeout(f, 300))
+  const warmNext = () => {
+    warmT = 0
+    if (stopped && !reduce) return
+    const f = warmQ.shift(); if (!f) return
+    if (!cache.has(f)) cache.set(f, { P: beginProgram(gl, f), U: null, failed: false })
+    const e = cache.get(f)
+    const finish = () => {
+      if (gl.isContextLost()) return
+      if (!e.U && !e.failed) {
+        if (par && !gl.getProgramParameter(e.P.pr, par.COMPLETION_STATUS_KHR)) { warmT = setTimeout(finish, 120); return }
+        try {
+          e.U = finishProgram(gl, e.P)
+          warmDraw.push(e.U)        // drawn once (1 pixel) inside the next frame: some drivers finish compiling on first draw
+          canvas.dispatchEvent(new Event('scenewarm'))
+        } catch (x) { e.failed = true }
+      }
+      warmT = idle(warmNext)
+    }
+    finish()
   }
   const size = () => {
     const r = canvas.getBoundingClientRect()
@@ -89,6 +114,10 @@ export function startLive(canvas, frag, { night = 0, warm = 0, horizon = .5, sca
       if (ema > 45) { if (++slow > 40 && q > .45) { q *= .8; slow = 0 } } else slow = 0
       if (ema < 24) { if (++fast > 400 && q < 1) { q = Math.min(1, q * 1.12); fast = 0 } } else fast = 0
     }
+    if (warmDraw.length) {          // hidden 1-pixel draws; the full frame below paints over them
+      for (const W of warmDraw) { useProgram(gl, W); gl.viewport(0, 0, 1, 1); gl.uniform2f(W.res, 1, 1); gl.drawArrays(gl.TRIANGLES, 0, 3) }
+      warmDraw = []; useProgram(gl, U)
+    }
     size()
     ptr.x += (ptr.tx - ptr.x) * .04; ptr.y += (ptr.ty - ptr.y) * .04
     gl.uniform2f(U.res, canvas.width, canvas.height)
@@ -105,9 +134,10 @@ export function startLive(canvas, frag, { night = 0, warm = 0, horizon = .5, sca
   raf = requestAnimationFrame(draw)
   addEventListener('resize', redraw)
   return {
-    stop() { stopped = true; cancelAnimationFrame(raf); removeEventListener('pointermove', onMove); removeEventListener('resize', redraw); gl.getExtension('WEBGL_lose_context')?.loseContext() },
+    stop() { stopped = true; warmQ = []; clearTimeout(warmT); cancelAnimationFrame(raf); removeEventListener('pointermove', onMove); removeEventListener('resize', redraw); gl.getExtension('WEBGL_lose_context')?.loseContext() },
     set(o) { Object.assign(opts, o); redraw() },
-    setScene(f) { if (cache.get(f)?.U === U && U) return; request(f); wake() }
+    setScene(f) { if (cache.get(f)?.U === U && U) return; request(f); wake() },
+    preload(list) { warmQ = list.filter(f => !cache.has(f)); if (!warmT) warmT = setTimeout(() => idle(warmNext), 1500) }
   }
 }
 

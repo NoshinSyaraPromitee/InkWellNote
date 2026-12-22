@@ -29,4 +29,17 @@ import './fx.css'
 import './lib/install'
 import App from './App.jsx'
 
+/* After a new version is deployed, the offline cache (service worker) updates in the background.
+   As soon as it takes over, save any open edit and reload once, so the tablet never keeps running old code. */
+if ('serviceWorker' in navigator) {
+  let had = !!navigator.serviceWorker.controller, reloading = false
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!had) { had = true; return }   // first install, nothing old to replace
+    if (reloading) return
+    reloading = true
+    dispatchEvent(new Event('inkwell-flush'))
+    setTimeout(() => location.reload(), 600)
+  })
+}
+
 createRoot(document.getElementById('root')).render(<App />)
