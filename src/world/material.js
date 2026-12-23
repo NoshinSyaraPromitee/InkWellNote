@@ -76,7 +76,8 @@ export function material(U, { tex, card: cut, size = 1, box, wind = 0, sss, leaf
         vWP=wp4.xyz;vec4 mvPosition=viewMatrix*wp4;gl_Position=projectionMatrix*mvPosition;`)
     s.fragmentShader = defs + s.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec3 vWP;varying float vRoot;uniform vec3 uSss,uRim;uniform float uRimK;uniform vec4 uLm;uniform vec3 uLmC;uniform sampler2D uRefl;uniform mat4 uReflM;${NOISE}${FOG}`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
+      .replace('#include <map_fragment>', `#include <map_fragment>${cut ? `
+        {vec2 q=vMapUv*vec2(textureSize(map,0));float m=.5*log2(max(max(dot(dFdx(q),dFdx(q)),dot(dFdy(q),dFdy(q))),1.));diffuseColor.a*=1.+m*.32;}          // small on screen: keep the leaves full instead of thinning out` : ''}
         #ifdef ROOT
           diffuseColor.rgb*=mix(.16,1.,smoothstep(0.,.75,vRoot));
         #endif`)

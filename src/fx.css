@@ -318,3 +318,5 @@ html.privacy-blur .frame{filter:blur(24px)}
 .rec-key span{display:flex;gap:8px;flex-wrap:wrap}.rec-key .btn{display:inline-flex;align-items:center;gap:6px}
 .lg-box .rec-key .btn{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.4)}
 .mode-dark.theme-ocean .list-card:hover{background:rgba(32,50,80,.9)}
+.g-rbtn.on{background:#fff!important;color:#1b1b1f!important}
+@media (min-width:601px) and (max-width:900px){.app-header .brand{flex:none;width:auto;padding:0 6px!important;font-size:20px!important}.app-header .new-btn{flex:none}}

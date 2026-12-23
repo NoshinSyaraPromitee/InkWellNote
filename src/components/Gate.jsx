@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react'
 import LockGate from './LockGate'
 import InstallButton from './InstallButton'
 
-export const BUILD = '3.0'
+export const BUILD = '3.1'
 const fmtTime = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const fmtDate = d => d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
 

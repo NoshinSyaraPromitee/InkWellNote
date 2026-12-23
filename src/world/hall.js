@@ -91,7 +91,7 @@ export function* buildHall(E, theme, night, N) {
     if (s % 4 === 3) yield
   }
   /* arcade */
-  const NC = Math.max(8, Math.round(TAU * RI / 3.3)), cs = TAU / NC, chord = 2 * RI * Math.sin(cs / 2)
+  const NC = Math.max(8, Math.round(TAU * RI / 4.6)), cs = TAU / NC, chord = 2 * RI * Math.sin(cs / 2)
   for (let i = 0; i < NC; i++) {
     const f = at((i + .12) * cs, RI), g = at((i + .62) * cs, RI * Math.cos(cs / 2)), P = (sh, m, p, d, fr = f, o) => k.put(sh, m, p, d, { ...o, frame: fr })
     const foot = light ? 'white' : L.low; P('box', foot, [0, .16, 0], [.72, .32, .72]); P('cyl', L.col, [0, 1.5, 0], [.4, 2.5, .4]); P('cyl', light ? 'white' : 'gold', [0, .37, 0], [.52, .1, .52]); P('cyl', light ? 'white' : 'gold', [0, 2.72, 0], [.52, .1, .52]); P('box', foot, [0, 2.88, 0], [.66, .24, .66])
@@ -111,7 +111,7 @@ export function* buildHall(E, theme, night, N) {
   } else {
     const gh = (x, z) => .02 + .28 * Math.pow(Math.max(0, 1 - Math.hypot(x, z) / RI), .8)
     S.add(ground(material(U, { tex: L.court }), gh, { size: RI * 2, seg: 50, tile: 2.2, keep: (x, z) => Math.hypot(x, z) < RI - .1 }))
-    S.add(tree(U, { seed: theme === 'library' ? 61 : theme === 'autumn' ? 33 : 21, trunk: 1.3, crown: [.2, 3.5, .1], radii: [3, 1.7, 2.8], points: 520, at: [0, 1, 2, 3, 4].map(i => { const a = i / 5 * TAU + .75, d = RI * .56; return [Math.cos(a) * d, .1, Math.sin(a) * d, .7 * c + (i % 2) * .1, i * 1.9] }), card: leaf[0], colors: leaf[1], sss: leaf[2], per: 3, size: theme === 'autumn' ? .44 : .34, spread: .3, lean: .22 })); yield
+    S.add(tree(U, { seed: theme === 'library' ? 61 : theme === 'autumn' ? 33 : 21, trunk: 1.3, crown: [.2, 3.5, .1], radii: [3, 1.7, 2.8], points: 520, at: [[0, .3, 0, 1.12 * c, .6], ...[0, 1, 2, 3].map(i => { const a = i / 4 * TAU + .75, d = RI * .56; return [Math.cos(a) * d, .1, Math.sin(a) * d, .44 * c + (i % 2) * .07, i * 1.9] })], card: leaf[0], colors: leaf[1], sss: leaf[2], per: 3, size: theme === 'autumn' ? .44 : .34, spread: .3, lean: .22 })); yield
     const free = q => { const a = q() * TAU, d = .5 + Math.sqrt(q()) * (RI - 1.1); return [Math.cos(a) * d, Math.sin(a) * d] }
     if (theme !== 'library') S.add(grass(U, { count: Math.round(RI * RI * (theme === 'autumn' ? 16 : 34)), height: .3, width: .008, blades: 7, colors: theme === 'autumn' ? [0xa8853c, 0xc29a48, 0x8a7a38, 0x6f7a3c] : [0x5f8a2c, 0x7aa238, 0x4d7526, 0x93b04a], sss: theme === 'autumn' ? 0xa88a40 : 0xb8d860, place: q => { const [x, z] = free(q); return [x, gh(x, z), z, 1] } }))
     S.add(scatter(U, { count: 520, card: theme === 'autumn' ? 'maple1' : 'petal', flat: true, size: theme === 'autumn' ? .17 : .1, colors: leaf[1], place: q => { const [x, z] = free(q); return [x, gh(x, z) + .03, z] } }))

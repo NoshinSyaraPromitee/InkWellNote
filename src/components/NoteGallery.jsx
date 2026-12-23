@@ -2,7 +2,7 @@
    Scroll / drag to walk, tap a print to step closer, tap again to open it. Some frames are doorways to other themes. */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { Plus } from 'lucide-react'
+import { Plus, Fish, TreeDeciduous } from 'lucide-react'
 import { GALLERY, THEMES } from '../lib/themes'
 import { strokePath } from '../lib/ink'
 import { preview } from './Shell'
@@ -139,6 +139,7 @@ const tex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SR
 
 /* ---------- component ---------- */
 /* If the device takes the graphics memory back (common on Android), a fresh gallery replaces the lost one. */
+let toured = ''                                                          // the theme whose courtyard was already shown on the way in
 export default function NoteGallery(props) {
   const [k, setK] = useState(0)
   return <Hall key={k} {...props} onLost={() => setTimeout(() => setK(k + 1), 700)} />
@@ -150,6 +151,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
   latest.current = { open, onNew, onTheme }
   const [ready, setReady] = useState('')
   const [fontsOk, setFontsOk] = useState(false)
+  const [roomy, setRoomy] = useState(false)                               // looking across the courtyard instead of along the wall
   const night = mode === 'dark', room = theme + (night ? '-dark' : '')
   const shown = notes.slice(0, MAX)
   const key = shown.map(n => n.id + ':' + n.updated).join('|')
@@ -200,24 +202,33 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
     const size = { w: 1, h: 1 }, measure = () => { const r = wrap.getBoundingClientRect(); size.w = Math.max(1, r.width); size.h = Math.max(1, r.height); return r }
     measure()
     const portrait = () => size.w < size.h
-    const D = () => portrait() ? .06 + STEP * .75 : .06 + STEP * .12
-    const WALK = () => portrait() ? { r: R - 2.7, yaw: -.12, y: 1.95, pitch: -.08 } : { r: R - 2.5, yaw: -.42, y: 1.95, pitch: -.05 }
-    const FOCUS = () => ({ r: R - (portrait() ? 3.7 : 3.55), yaw: Math.PI / 2, y: PY, pitch: 0 })
+    const D = () => .06 + STEP * 1.6                                        // how far back from a print you stand while walking
+    // along the wall with the courtyard and its tree beside you, or straight across the courtyard
+    const WALK = () => st.room ? { r: W.RI - .3, yaw: -Math.PI / 2, y: 2, pitch: .13, fov: portrait() ? 86 : 74 }
+      : { r: R - .95, yaw: portrait() ? -1.05 : -1, y: 2.05, pitch: .04, fov: portrait() ? 80 : 68 }
+    const FOCUS = () => ({ r: R - (portrait() ? 3.7 : 3.55), yaw: Math.PI / 2, y: PY, pitch: 0, fov: portrait() ? 70 : 54 })
     const poseFor = (kind, th) => ({ th, ...(kind === 'walk' ? WALK() : FOCUS()) })
     const tmpL = new THREE.Vector3(), tmpV = new THREE.Vector3(), ptr = { x: 0, y: 0 }
     function applyPose(p, t, amt) {
       const c = Math.cos(p.th), s = Math.sin(p.th), yaw = p.yaw - ptr.x * .09 * amt, bob = reduce ? 0 : Math.sin(t * .9) * .018 * amt
       camera.position.set(p.r * c, p.y + bob, p.r * s)
       tmpL.set(camera.position.x + Math.cos(yaw) * s + Math.sin(yaw) * c, p.y + bob + p.pitch + ptr.y * .06 * amt, camera.position.z - Math.cos(yaw) * c + Math.sin(yaw) * s); camera.lookAt(tmpL)
+      if (Math.abs(camera.fov - p.fov) > .01) { camera.fov = p.fov; camera.updateProjectionMatrix() }
     }
     const lerp = (a, b, t) => a + (b - a) * t
-    const mixPose = (a, b, f) => ({ th: lerp(a.th, b.th, f.m), r: lerp(a.r, b.r, f.c), yaw: lerp(a.yaw, b.yaw, f.q), y: lerp(a.y, b.y, f.c), pitch: lerp(a.pitch, b.pitch, f.c) })
+    const mixPose = (a, b, f) => ({ th: lerp(a.th, b.th, f.m), r: lerp(a.r, b.r, f.c), yaw: lerp(a.yaw, b.yaw, f.q), y: lerp(a.y, b.y, f.c), pitch: lerp(a.pitch, b.pitch, f.c), fov: lerp(a.fov, b.fov, f.c) })
     const ease = t => ({ m: 1 - Math.pow(1 - t, 4), q: 1 - Math.pow(1 - t, 2), c: 1 - Math.pow(1 - t, 3) })
 
-    const st = { mode: 'walk', th: D(), thTarget: D(), glide: null, focusSlot: -1, pose: null, idle: 0 }
-    st.pose = poseFor('walk', st.th)
+    const st = { mode: 'walk', th: D(), thTarget: D(), glide: null, focusSlot: -1, pose: null, idle: 0, room: !reduce && toured !== theme }
+    toured = theme; setRoomy(st.room); st.pose = poseFor('walk', st.th); W.fov = () => st.pose.fov
     const startGlide = (to, then, dur = 950) => { st.glide = { from: { ...st.pose }, to, t0: performance.now(), dur: reduce ? 0 : dur, then }; st.mode = 'glide' }
+    let tour = 0
+    function lookAcross(on) {
+      clearTimeout(tour); st.room = on; setRoomy(on); st.idle = 0; if (st.mode === 'focus') { stepBack(); return }
+      startGlide(poseFor('walk', st.th), () => { st.mode = 'walk' }, 1900)
+    }
     function focusSlot(s) {
+      clearTimeout(tour)
       let a = frames[s].a; while (a - st.pose.th > Math.PI) a -= Math.PI * 2; while (a - st.pose.th < -Math.PI) a += Math.PI * 2
       st.focusSlot = s; startGlide(poseFor('focus', a), () => { st.mode = 'focus'; st.th = st.thTarget = a + D() })
     }
@@ -279,13 +290,17 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
     wrap.addEventListener('wheel', onWheel, { passive: false }); wrap.addEventListener('pointerdown', onDown)
     addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp); addEventListener('keydown', onKey)
     const ro = new ResizeObserver(measure); ro.observe(wrap)
-    api.current = { prev: () => stepPrint(-1), next: () => stepPrint(1), hang, state: () => st.mode }
+    api.current = { prev: () => stepPrint(-1), next: () => stepPrint(1), hang, look: () => lookAcross(!st.room) }
 
     /* ---------- per frame ---------- */
     const pill = pillRef.current; let last = performance.now(), pillFor = -1
-    st.pose = { ...st.pose, th: st.th + .3 }; startGlide(poseFor('walk', st.th), () => { st.mode = 'walk' }, 2200)      // stroll in
+    let begun = false
     W.update = (t, p) => {
       const now = performance.now(), dt = Math.min(.08, (now - last) / 1000); last = now
+      if (!begun) {                                                       // timed from the first picture on screen, so slow devices see it too
+        begun = true; st.pose = { ...st.pose, th: st.th + .3 }
+        startGlide(poseFor('walk', st.th), () => { st.mode = 'walk'; if (st.room) tour = setTimeout(() => lookAcross(false), 2600) }, 2200)      // a look at the courtyard first, then over to the notes
+      }
       pull(t, { x: 0, y: 0 })                                             // lamps and living things (camera is set below)
       ptr.x = p.x; ptr.y = p.y; st.idle += dt
       if (st.mode === 'walk') {
@@ -304,7 +319,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
     }
     hang(latest.current.list, latest.current.P)
     return () => {
-      ro.disconnect(); api.current = {}
+      clearTimeout(tour); ro.disconnect(); api.current = {}
       wrap.removeEventListener('wheel', onWheel); wrap.removeEventListener('pointerdown', onDown)
       removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); removeEventListener('keydown', onKey)
       own.forEach(o => o.dispose()); geo.dispose(); labelGeo.dispose()
@@ -324,6 +339,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
         <div className="g-arrows">
           <button className="g-rbtn" onClick={() => api.current.prev?.()} aria-label="Previous note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M19 12H5m6-6-6 6 6 6" /></svg></button>
           <button className="g-rbtn" onClick={() => api.current.next?.()} aria-label="Next note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></button>
+          <button className={'g-rbtn' + (roomy ? ' on' : '')} onClick={() => api.current.look?.()} aria-pressed={roomy} aria-label={roomy ? 'Back to the notes' : 'See the whole room'} title={roomy ? 'Back to the notes' : 'See the whole room'}>{theme === 'ocean' ? <Fish size={20} /> : <TreeDeciduous size={20} />}</button>
         </div>
         <div className="g-toggle">{toggle}</div>
         <div className="g-cap">
