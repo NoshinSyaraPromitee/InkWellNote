@@ -1,6 +1,6 @@
 /** Plain searchable text for any note type */
 export function noteText(n) {
-  const parts = [n.title, n.body || '', (n.tags || []).join(' '), n.ocrText || '']
+  const parts = [n.title, n.body || '', (n.tags || []).join(' '), n.ocrText || '', ...(n.boxes || []).map(b => b.text)]
   if (n.board) parts.push(...n.board.items.map(i => [i.text, i.url].filter(Boolean).join(' ')))
   if (n.kanban) n.kanban.columns.forEach(c => parts.push(c.title, ...c.cards.map(k => k.text)))
   if (n.table) n.table.rows.forEach(r => parts.push(...Object.values(r.cells || {}).map(String)))

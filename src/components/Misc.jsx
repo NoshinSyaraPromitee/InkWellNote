@@ -6,6 +6,7 @@ import { exportBackup, importBackup } from '../lib/backup'
 import { loader } from '../lib/loader'
 import { THEMES } from '../lib/themes'
 import { strength } from './LockGate'
+import { posterUrl } from './Decor'
 
 export function QuickCapture({ onSave, onClose, initialChecklist }) {
   const [text, setText] = useState(initialChecklist ? '- [ ] ' : '')
@@ -64,7 +65,7 @@ export function SettingsView({ settings, setSettings, lockNow }) {
       <h3>Theme</h3>
       <div className="theme-pick">
         {Object.entries(THEMES).map(([k, t]) => <button key={k} className={'theme-swatch ts-' + k + (settings.theme === k ? ' on' : '')} onClick={() => set({ theme: k })}>
-          <span className="sw" /><b>{t.name}</b></button>)}
+          <span className="sw" style={{ background: `url(${posterUrl(k, settings.mode === 'dark')}) 62% 50%/cover` }} /><b>{t.name}</b></button>)}
       </div>
       <h3>Appearance</h3>
       <div className="row">

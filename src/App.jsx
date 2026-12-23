@@ -9,6 +9,7 @@ import { THEMES, migrateTheme } from './lib/themes'
 import { Background } from './components/Decor'
 import { Header, Sidebar, NoteGrid, NoteList, EmptyState, TemplatePicker, ViewToggle } from './components/Shell'
 import NoteView from './components/NoteView'
+import { nextPage } from './components/DocEditor'
 import { GraphView, TasksView, CalendarView, SearchView } from './components/Views'
 import { QuickCapture, SettingsView } from './components/Misc'
 import { penState } from './components/Ink'
@@ -153,7 +154,7 @@ function Main({ settings, setSettings, lockNow, entry }) {
     }
     if (e.action === 'quick') setQuick({})
     if (e.action === 'checklist') setQuick({ checklist: true })
-    if (e.action === 'ink') make('ink', { title: 'Ink ' + today() })
+    if (e.action === 'ink') { nextPage.draw = true; make('doc', { title: 'Ink ' + today() }) }
   }, []) // eslint-disable-line
 
   useEffect(() => {
@@ -221,7 +222,7 @@ function Main({ settings, setSettings, lockNow, entry }) {
   const galleryView = (
     <GalleryBoundary fallback={listView}>
       <Suspense fallback={<div className="gallery-wait">Opening the library...</div>}>
-        <NoteGallery notes={filtered} theme={theme} mode={settings.mode} open={open} onNew={() => setPicker(true)}
+        <NoteGallery notes={filtered} theme={theme} mode={settings.mode} open={open} onTheme={t => setSettings({ ...settings, theme: t })} onNew={() => setPicker(true)}
           headline={filter.kind === 'all' ? 'THE NOTE LIBRARY' : String(gridTitle || '').toUpperCase()} toggle={toggle} />
       </Suspense>
     </GalleryBoundary>)

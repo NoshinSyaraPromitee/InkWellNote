@@ -5,7 +5,6 @@ import { backlinks } from '../lib/text'
 import { publishHtml } from '../lib/markdown'
 import { PaperDecor } from './Decor'
 import DocEditor from './DocEditor'
-import InkNote from './InkNote'
 import CanvasBoard from './CanvasBoard'
 import Kanban from './Kanban'
 import TableNote from './TableNote'
@@ -34,7 +33,7 @@ function asMarkdown(n) {
       n.table.rows.map(r => `| ${cols.map(c => r.cells?.[c.id] ?? '').join(' | ')} |`).join('\n')
   }
   if (n.type === 'canvas') return n.board.items.map(i => '- ' + (i.text || i.title || i.url || '')).join('\n')
-  return n.body || ''
+  return [n.body || '', ...[...(n.boxes || [])].sort((a, b) => a.y - b.y).map(b => b.text)].filter(Boolean).join('\n\n')
 }
 
 export default function NoteView({ id, notes, notebooks, theme, close, openTitle, open }) {
@@ -64,7 +63,7 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
   }
   const publish = () => download(note.title + '.html', new Blob([publishHtml(note.title, md)], { type: 'text/html' }))
   const bl = backlinks(note, notes)
-  const Editor = { doc: DocEditor, ink: InkNote, canvas: CanvasBoard, kanban: Kanban, table: TableNote, pdf: PdfNote }[note.type] || DocEditor
+  const Editor = { doc: DocEditor, ink: DocEditor, canvas: CanvasBoard, kanban: Kanban, table: TableNote, pdf: PdfNote }[note.type] || DocEditor
   const wide = ['canvas', 'kanban', 'table'].includes(note.type)
   return (
     <div className={'note-view' + (wide ? ' wide' : '')}>

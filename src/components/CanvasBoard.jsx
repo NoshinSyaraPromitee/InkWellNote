@@ -4,6 +4,8 @@ import { uid, addFile } from '../lib/db'
 import { safeUrl } from '../lib/safe'
 import { InkLayer, InkToolbar, useInkTools, useStrokeHistory, penState } from './Ink'
 import { useFileUrls } from './Media'
+import { useWriting } from './useWriting'
+import { strokesBBox } from '../lib/ink'
 
 const NOTE_COLORS = ['#fff7c2', '#ffd9c2', '#d8f0c8', '#cfe3ff', '#efd6ff']
 
@@ -126,14 +128,18 @@ export default function CanvasBoard({ note, update }) {
     return () => document.removeEventListener('paste', onPaste)
   }) // eslint-disable-line
 
+  const { status, queue } = useWriting({ done(text, ink) {
+    const b = strokesBBox(ink)
+    setBoard(n => ({ ...n, strokes: n.strokes.filter(s => !ink.includes(s)), items: [...n.items, { id: uid(), type: 'text', text, color: NOTE_COLORS[0], x: b.x0, y: b.y0, w: Math.max(160, b.x1 - b.x0 + 40), h: Math.max(80, b.y1 - b.y0 + 40) }] }))
+  } })
   const items = board.items
   const byId = Object.fromEntries(items.map(i => [i.id, i]))
-  const drawing = ['pen', 'highlighter', 'eraser'].includes(t.tool)
+  const drawing = ['pen', 'write', 'highlighter', 'eraser'].includes(t.tool)
   const gT = `translate(${view.x} ${view.y}) scale(${view.z})`
 
   return (
     <div className="board-wrap">
-      <InkToolbar {...t} withSelect setTool={x => { t.setTool(x); setMode(null) }} onUndo={h.undo} onRedo={h.redo}>
+      <InkToolbar {...t} withSelect withMagic setTool={x => { t.setTool(x); setMode(null) }} onUndo={h.undo} onRedo={h.redo}>
         <span className="sep" />
         <button title="Sticky note" onClick={() => { const [x, y] = center(); addItem({ type: 'text', text: '', x: x - 110, y: y - 70, color: NOTE_COLORS[items.length % 5] }) }}><StickyNote size={18} /></button>
         <button title="Mind-map node" onClick={() => { const [x, y] = center(); addItem({ type: 'node', text: 'Idea', x: x - 80, y: y - 25, w: 160, h: 50 }) }}><Network size={18} /></button>
@@ -183,10 +189,11 @@ export default function CanvasBoard({ note, update }) {
             </div>)
           })}
         </div>
-        <InkLayer strokes={board.strokes} commit={h.commit} tool={t.tool} color={t.color} size={t.size}
+        <InkLayer strokes={board.strokes} commit={s => { const add = t.tool === 'write' && s.length > board.strokes.length; h.commit(s); if (add) queue(s[s.length - 1]) }} tool={t.tool === 'write' ? 'pen' : t.tool} color={t.color} size={t.size}
           className="board-ink" toPoint={e => toWorld(e.clientX, e.clientY)} gTransform={gT} width="100%" height="100%"
           style={{ pointerEvents: drawing ? 'auto' : 'none', touchAction: 'none' }} enabled={drawing} />
       </div>
+      {status && <div className={'hint floating' + (status.bad ? ' bad' : '')}>{status.text}</div>}
       {drawing && penState.seen && <div className="hint floating bottom">Pen draws - fingers pan</div>}
     </div>)
 }

@@ -1,5 +1,5 @@
 import React, { useRef, useState, useCallback } from 'react'
-import { Pen, Highlighter, Eraser, Undo2, Redo2, Trash2, MousePointer2 } from 'lucide-react'
+import { Pen, Highlighter, Eraser, Undo2, Redo2, Trash2, MousePointer2, WandSparkles } from 'lucide-react'
 import { strokePath, hitStroke } from '../lib/ink'
 
 export const COLORS = ['#1d1a16', '#2b4c9b', '#a5161b', '#2f7a3b', '#b8860b', '#7b3fa0']
@@ -15,11 +15,12 @@ export function useStrokeHistory(strokes, onChange) {
   return { commit, undo, redo }
 }
 
-export function InkToolbar({ tool, setTool, color, setColor, size, setSize, onUndo, onRedo, onClear, children, withSelect }) {
+export function InkToolbar({ tool, setTool, color, setColor, size, setSize, onUndo, onRedo, onClear, children, withSelect, withMagic }) {
   return (
     <div className="ink-toolbar">
       {withSelect && <button className={tool === 'select' ? 'on' : ''} onClick={() => setTool('select')} title="Select / pan"><MousePointer2 size={18} /></button>}
       <button className={tool === 'pen' ? 'on' : ''} onClick={() => setTool('pen')} title="Pen"><Pen size={18} /></button>
+      {withMagic && <button className={tool === 'write' ? 'on' : ''} onClick={() => setTool('write')} title="Magic pen: your handwriting becomes text"><WandSparkles size={18} /></button>}
       <button className={tool === 'highlighter' ? 'on' : ''} onClick={() => setTool('highlighter')} title="Highlighter"><Highlighter size={18} /></button>
       <button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} title="Eraser"><Eraser size={18} /></button>
       <span className="sep" />

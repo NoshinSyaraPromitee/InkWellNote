@@ -45,7 +45,7 @@ export default defineConfig({
       includeAssets: ['icon-192.png', 'icon-512.png'],
       workbox: {
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,png,svg,woff,woff2,mjs}'],
+        globPatterns: ['**/*.{js,css,html,png,jpg,svg,woff,woff2,mjs}'],
         globIgnores: ['vendor/**'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/vendor\//, /^\/bg\//, /^\/downloads\//, /^\/\.well-known\//],

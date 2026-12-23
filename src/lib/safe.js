@@ -82,7 +82,18 @@ export function cleanNote(n) {
     notebookId: id(n.notebookId), pinned: n.pinned ? 1 : 0, created: num(n.created, Date.now()),
     updated: num(n.updated, Date.now()), date: date(n.date), trashed: num(n.trashed, 0), ocrText: str(n.ocrText, 1_000_000)
   }
-  if (type === 'ink') out.ink = { strokes: strokes(n.ink?.strokes), paper: oneOf(n.ink?.paper, ['lines', 'grid', 'dots', 'plain'], 'lines') }
+  if (type === 'ink' || (type === 'doc' && (n.ink || n.boxes))) {           // every page can carry ink and free text boxes
+    out.ink = { strokes: strokes(n.ink?.strokes), paper: oneOf(n.ink?.paper, ['lines', 'grid', 'dots', 'plain'], type === 'ink' ? 'lines' : 'plain') }
+    const w = num(n.ink?.w); if (w > 0) out.ink.w = Math.min(4000, Math.max(200, w))
+    out.boxes = arr(n.boxes, 1000, b => b && isId(b.id) ? { id: b.id, x: num(b.x), y: num(b.y), w: Math.max(40, num(b.w, 220)), size: Math.min(80, Math.max(10, num(b.size, 20))), color: color(b.color), text: str(b.text, 20000) } : null)
+    if (type === 'ink' && !out.ink.w && out.ink.strokes.length) {          // pages from before v2.8 kept their text under the drawing: put it there
+      out.ink.w = 1000
+      if (out.body.trim() && out.body.length <= 20000) {
+        const low = out.ink.strokes.reduce((m, q) => q.pts.reduce((k, p) => Math.max(k, p[1]), m), 0)
+        out.boxes.push({ id: 'oldtext1', x: 20, y: low + 40, w: 960, size: 22, color: '#1d1a16', text: out.body }); out.body = ''
+      }
+    }
+  }
   if (type === 'canvas') out.board = board(n.board) || { items: [], strokes: [], edges: [], view: { x: 0, y: 0, z: 1 } }
   if (type === 'kanban') out.kanban = kanban(n.kanban) || { columns: [] }
   if (type === 'table') out.table = table(n.table) || { columns: [], rows: [] }

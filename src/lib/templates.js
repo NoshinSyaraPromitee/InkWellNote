@@ -3,9 +3,8 @@ import { uid, today } from './db'
 const col = (name, type, options) => ({ id: uid(), name, type, ...(options ? { options } : {}) })
 
 export const TEMPLATES = [
-  { id: 'doc', name: 'Blank document', type: 'doc', desc: 'Markdown, tables, math, media' },
-  { id: 'ink', name: 'Ink page', type: 'ink', desc: 'Handwrite with your stylus' },
-  { id: 'canvas', name: 'Infinite canvas', type: 'canvas', desc: 'Sketch, mind maps, clips' },
+  { id: 'doc', name: 'Blank page', type: 'doc', desc: 'Type, handwrite and draw on one page' },
+  { id: 'canvas', name: 'Mind map', type: 'canvas', desc: 'Endless board: ideas, links, ink' },
   { id: 'kanban', name: 'Kanban board', type: 'kanban', desc: 'Columns and cards' },
   { id: 'table', name: 'Database table', type: 'table', desc: 'Typed columns, sort, filter' },
   { id: 'pdf', name: 'Annotate a PDF', type: 'pdf', desc: 'Import and write on PDFs' },

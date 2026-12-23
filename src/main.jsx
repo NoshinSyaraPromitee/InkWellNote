@@ -26,8 +26,12 @@ import 'katex/dist/katex.min.css'
 import './styles.css'
 import './themes.css'
 import './fx.css'
+import './icons.css'
 import './lib/install'
+import './lib/icons'
 import App from './App.jsx'
+
+localStorage.removeItem('inkwell-thumbs-v2')                                 // old scene snapshots, now real files
 
 /* After a new version is deployed, the offline cache (service worker) updates in the background.
    As soon as it takes over, save any open edit and reload once, so the tablet never keeps running old code. */

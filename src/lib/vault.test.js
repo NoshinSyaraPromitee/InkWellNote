@@ -30,6 +30,24 @@ describe('encrypted vault', () => {
   }, 30000)
 })
 
+describe('one page for text, ink and boxes', () => {
+  const line = { pts: [[10, 20, .5], [90, 60, .5]], color: '#1d1a16', size: 3, tool: 'pen', pressure: true }
+  it('keeps drawings and text boxes on a document after locking', async () => {
+    const { db } = await freshVault('correct horse battery staple')
+    const n = await db.createNote('doc', { title: 'Page', body: 'typed' })
+    const box = { id: 'box12345', x: 5, y: 9, w: 200, size: 20, color: '#2b4c9b', text: 'from my pen' }
+    await db.patchNote(n.id, { ink: { strokes: [line], paper: 'grid', w: 820 }, boxes: [box] })
+    await db.flush(); db.lock(); await db.unlock('correct horse battery staple')
+    expect(db.getNote(n.id)).toMatchObject({ body: 'typed', ink: { strokes: [line], paper: 'grid', w: 820 }, boxes: [box] })
+  }, 30000)
+  it('moves the text of an old ink page below its drawing', async () => {
+    const { cleanNote } = await import('./safe.js')
+    const n = cleanNote({ id: 'abcd1234', type: 'ink', body: 'old text', ink: { strokes: [line], paper: 'lines' } })
+    expect(n.body).toBe(''); expect(n.boxes[0]).toMatchObject({ text: 'old text', y: 100 })
+    expect(cleanNote(n)).toEqual(n)
+  })
+})
+
 describe('backups', () => {
   it('round-trips notes and attachments, and never overwrites newer edits', async () => {
     const a = await freshVault('first device passphrase')

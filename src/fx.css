@@ -5,7 +5,7 @@
 .grid-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px}
 .grid-head .grid-title{margin:0;flex:1}
 .list-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.lock-btn{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--toggle-bg,rgba(255,255,255,.18))}
+.lock-btn{flex:none;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:1px solid var(--line);background:var(--toggle-bg,rgba(255,255,255,.18))}
 .main.full{overflow:hidden;padding:0}
 .btn.danger{background:#b3261e;color:#fff;border-color:transparent}
 .btn:disabled{opacity:.45;cursor:not-allowed}
@@ -22,7 +22,7 @@ html.privacy-blur .frame{filter:blur(24px)}
 .gallery{position:absolute;inset:0;overflow:hidden;container-type:size;background:var(--g-wall);color:var(--g-ui);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
 .gallery.dragging{cursor:grabbing}
 .g-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.g-veil{position:absolute;inset:0;background:var(--g-wall);pointer-events:none;transition:opacity .9s ease-out}
+.g-veil{position:absolute;inset:0;background:var(--g-wall) center/cover;filter:blur(14px) brightness(.8);transform:scale(1.06);pointer-events:none;transition:opacity .9s ease-out}
 .gallery.ready .g-veil{opacity:0}
 .gallery-wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:500 12px 'DM Mono',monospace;letter-spacing:.14em;opacity:.7}
 .g-ui{position:absolute;inset:0;pointer-events:none;font-family:'DM Mono',monospace}
@@ -42,7 +42,7 @@ html.privacy-blur .frame{filter:blur(24px)}
 .g-toggle .view-toggle button.on{background:var(--g-ui);color:var(--g-wall)}
 .g-cap{position:absolute;left:24px;right:24px;bottom:24px}
 .g-kicker{font-size:12px;letter-spacing:.14em;margin:0 0 10px 3px}
-.g-headline{margin:0;font:600 clamp(44px,min(12cqw,17cqh),150px)/.82 'Oswald','Arial Narrow',sans-serif;letter-spacing:.005em;white-space:nowrap;transform:scaleX(.855);transform-origin:0 100%}
+.g-headline{margin:0;font:600 clamp(26px,min(6.4cqw,11cqh),78px)/.9 'Oswald','Arial Narrow',sans-serif;letter-spacing:.01em;white-space:nowrap}
 .g-mask{display:block;overflow:hidden;padding-bottom:.04em}
 .g-mask>span{display:inline-block;transform:translateY(105%)}
 .gallery.ready .g-mask>span{transform:none;transition:transform 1s cubic-bezier(.2,.7,.2,1) .25s}
@@ -56,7 +56,7 @@ html.privacy-blur .frame{filter:blur(24px)}
   .g-rbtn{width:44px;height:44px}
   .g-hint{right:16px;left:16px;bottom:auto;top:70px;text-align:left}
   .g-cap{bottom:90px;left:16px}
-  .g-headline{white-space:normal;font-size:min(17cqw,12cqh)}
+  .g-headline{margin:0;font:600 clamp(26px,min(6.4cqw,11cqh),78px)/.9 'Oswald','Arial Narrow',sans-serif;letter-spacing:.01em;white-space:nowrap}
   .g-toggle{right:16px}
   .g-new{left:16px}
 }
@@ -124,13 +124,11 @@ html.privacy-blur .frame{filter:blur(24px)}
 /* ================= one live stage behind everything ================= */
 .stage{position:fixed;inset:0;z-index:0;pointer-events:none}
 .stage .bg{position:absolute}
-.live-scene{opacity:0;transition:opacity 1.1s ease}
-.live-scene.ready{opacity:1}
+.live-scene{opacity:1}
+.scene-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity 1.1s ease}
+.scene-poster.gone{opacity:0}
 .app>.frame{animation:app-in .8s cubic-bezier(.2,.8,.2,1) both}
 @keyframes app-in{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
-.thumb-wait{background:linear-gradient(160deg,rgba(255,255,255,.35),rgba(255,255,255,.08));animation:tw 1.6s ease-in-out infinite alternate}
-.tw-ocean{background:linear-gradient(#8fb7de,#2e5f8e)}.tw-cottage{background:linear-gradient(#b8d3ea,#6f9446)}
-@keyframes tw{from{opacity:.55}to{opacity:1}}
 
 /* ================= landing / lock screen ================= */
 .landing{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;align-items:center;color:#fff;
@@ -228,7 +226,7 @@ html.privacy-blur .frame{filter:blur(24px)}
   .live-editor{padding:6px 8px;min-height:50vh}
   .fab{right:16px;bottom:16px;width:52px;height:52px;bottom:max(16px,env(safe-area-inset-bottom))}
   .theme-pick{gap:10px}
-  .theme-swatch{flex:1 1 calc(50% - 10px)}
+  .theme-swatch{flex:1 1 calc(50% - 10px);padding:4px}.theme-swatch .sw{width:100%}
   .view-panel,.settings{padding:16px 14px 110px!important}
   .modal{width:calc(100vw - 20px)!important;max-height:calc(100vh - 40px)}
   .grid-title,.main h1{font-size:24px}
@@ -242,3 +240,51 @@ html.privacy-blur .frame{filter:blur(24px)}
   width:min(620px,calc(100vw - 24px));padding:12px 14px 12px 18px;border-radius:14px;background:#b3261e;color:#fff;font:600 14px/1.4 'Nunito',system-ui,sans-serif;box-shadow:0 12px 34px rgba(0,0,0,.35)}
 .warn-banner span{flex:1}
 .warn-banner button{flex:none;padding:7px 14px;border-radius:9px;background:rgba(255,255,255,.2);color:#fff;font-weight:700}
+
+/* gallery controls sit on glass so they read over any room */
+.g-ui{color:#fff}
+.g-new,.g-rbtn{border:1px solid rgba(255,255,255,.4)!important;background:rgba(20,18,24,.38);color:#fff;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.g-new:hover,.g-rbtn:hover{background:#fff!important;color:#1b1b1f!important}
+.g-toggle .view-toggle{background:rgba(20,18,24,.38)!important;border-color:rgba(255,255,255,.4)!important;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.g-toggle .view-toggle button{color:#fff!important}.g-toggle .view-toggle button.on{background:#fff!important;color:#1b1b1f!important}
+.g-headline,.g-more{text-shadow:0 2px 22px rgba(0,0,0,.55),0 1px 3px rgba(0,0,0,.4)}
+.g-ui::before{content:"";position:absolute;inset:auto 0 0;height:32%;background:linear-gradient(transparent,rgba(0,0,0,.4));pointer-events:none}
+.g-pill{background:#fff;color:#1b1b1f;box-shadow:0 8px 26px rgba(0,0,0,.35)}
+.gallery.through .g-canvas{animation:g-through .9s ease-in both}
+@keyframes g-through{70%{filter:none}to{filter:blur(16px) brightness(1.8);opacity:0}}
+.thumb{display:block;background-color:#8fa3b5}
+
+/* ================= one page: text, ink and free text boxes on the same sheet ================= */
+.toolbar .seg{display:inline-flex;flex:none;gap:2px;padding:2px;border-radius:10px;background:var(--hover)}
+.toolbar .seg button{padding:6px 10px;font-size:13.5px}.toolbar .seg b{font-weight:600}
+.toolbar .swatch{width:24px;height:24px;border-radius:50%;padding:0;flex:none;border:2px solid transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
+.toolbar .swatch.on{border-color:var(--ink)}.toolbar input[type=color]{width:28px;height:28px;border:0;padding:0;background:none;flex:none}.toolbar select{flex:none}
+.page{position:relative;z-index:2;overflow:hidden;border-radius:12px;background:var(--src-bg)}
+.page-in{position:relative;transform-origin:0 0;border-radius:12px}
+.page .live-editor{background:none;min-height:0}.page>.page-in>.md{padding:14px 16px;min-height:0}
+.page-in.drawing .live-editor{pointer-events:none}
+.page-ink{position:absolute;left:0;top:0}
+.page-catch{position:absolute;inset:0;touch-action:none;cursor:crosshair}
+.loop{fill:color-mix(in srgb,var(--accent) 12%,transparent);stroke:var(--accent);stroke-width:2;stroke-dasharray:7 6;stroke-linejoin:round;animation:loop .5s linear infinite}
+@keyframes loop{to{stroke-dashoffset:-13}}
+.picked{position:absolute;border:1.5px dashed var(--accent);border-radius:12px;background:color-mix(in srgb,var(--accent) 7%,transparent);cursor:move;touch-action:none;z-index:4}
+.pick-bar{position:absolute;left:0;bottom:calc(100% + 8px);transform-origin:0 100%;display:flex;gap:2px;padding:4px;border-radius:11px;background:var(--accent);color:var(--accent-fg);box-shadow:0 8px 24px rgba(0,0,0,.28);white-space:nowrap;font:600 13.5px var(--font-ui),sans-serif}
+.pick-bar button{display:inline-flex;align-items:center;gap:5px;padding:7px 10px;border-radius:8px}.pick-bar button:hover{background:rgba(255,255,255,.2)}
+.tbox{position:absolute;z-index:3;line-height:1.35;font-family:var(--font-body)}
+.tbox .md{min-height:1.3em!important;padding:0!important;font-size:inherit;line-height:inherit;cursor:text;overflow-wrap:anywhere}.tbox .md>*{margin:0}
+.tbox textarea{display:block;width:100%;padding:0;border:0;outline:1.5px dashed var(--accent);outline-offset:5px;border-radius:2px;background:none;color:inherit;font:inherit;resize:none;overflow:hidden}
+.tb-bar{position:absolute;left:-6px;bottom:calc(100% + 10px);display:flex;background:var(--accent);color:var(--accent-fg);border-radius:8px;touch-action:none}.tb-bar button{padding:6px 8px;touch-action:none}
+.tb-size{position:absolute;right:-13px;top:50%;width:14px;height:28px;margin-top:-14px;border-radius:7px;background:var(--accent);cursor:ew-resize;touch-action:none}
+.mode-dark .tbox{filter:none}
+.page-in.drawing .tbox{pointer-events:none}
+.write-status{position:absolute;z-index:5;transform-origin:0 0;padding:6px 12px;border-radius:99px;background:var(--accent);color:var(--accent-fg);font:600 13px var(--font-ui),sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.25);white-space:nowrap;animation:loop-in .3s both}
+.write-status.bad{background:#b3261e;color:#fff;white-space:normal;max-width:300px;border-radius:12px}
+@keyframes loop-in{from{opacity:0;translate:0 6px}}
+/* an open note gets the whole width: a page is also a canvas */
+@media (max-width:1500px){.split.has-note{grid-template-columns:1fr}.split.has-note .note-list{display:none}}
+/* the text keeps the same place in Type, Draw and Read, on every screen, so ink stays on its words */
+.page .live-editor{padding:8px 14px}
+.page>.page-in>.md{padding:12px 20px}.page>.page-in>.md>*{margin-top:0}.page>.page-in>.md>p,.page>.page-in>.md>ul,.page>.page-in>.md>ol{margin-bottom:1.6em}
+.page>.page-in>.md>:is(h1,h2,h3){margin-bottom:0;padding-top:.45em}.page>.page-in>.md>h1{font-size:1.75em;line-height:1.25}.page>.page-in>.md>h2{font-size:1.4em;line-height:1.3}
+@media (max-width:640px){.toolbar .seg button:not(.on) b{display:none}}
+.g-cap{transition:opacity .4s}.gallery.near .g-cap,.gallery.near .g-ui::before{opacity:0}

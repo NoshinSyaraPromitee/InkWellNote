@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { startScene, sceneStill, SCENES } from '../lib/scenes'
 
 function rand(seed) { let s = seed; return () => (s = (s * 9301 + 49297) % 233280) / 233280 }
 
@@ -84,6 +83,8 @@ export function Constellation({ style }) {
 
 /* Your own looping clip wins if it exists: public/bg/<theme>.mp4 (and optionally <theme>-dark.mp4).
    Otherwise the live WebGL scene for the theme is drawn. */
+let sceneOn = true                                                      // the gallery covers the scene, so it rests meanwhile
+addEventListener('inkwell-scene', e => { sceneOn = e.detail })
 const clipCache = new Map()
 async function findClip(name) {
   if (clipCache.has(name)) return clipCache.get(name)
@@ -111,16 +112,25 @@ function useClip(theme, dark) {
   return clip
 }
 
+export const posterUrl = (theme, night) => `/scenes/${theme}${night ? '-dark' : ''}.jpg`
+
+/* The poster (a frame of the scene) shows at once; the live 3D scene fades in over it when it is ready.
+   Without WebGL the poster simply stays. */
 export function LiveScene({ theme, night, motion = true }) {
-  const ref = useRef(null), sc = useRef(null)
+  const ref = useRef(null), live = useRef(null), [shown, setShown] = useState(''), [run, setRun] = useState(0)
+  const key = theme + (night ? '-dark' : ''), want = useRef([theme, night]); want.current = [theme, night]
   useEffect(() => {
-    sc.current = startScene(theme, ref.current, { night: night ? 1 : 0, scale: .6, fps: 30, still: !motion })
-    sc.current?.preload(Object.values(SCENES))
-    return () => { sc.current?.stop(); sc.current = null }
-  }, [motion]) // eslint-disable-line
-  useEffect(() => { sc.current?.setScene(SCENES[theme]) }, [theme])
-  useEffect(() => { sc.current?.set({ night: night ? 1 : 0 }) }, [night])
-  return <canvas ref={ref} className="live-scene" aria-hidden />
+    let alive = true
+    const pause = e => live.current?.pause(!e.detail)
+    addEventListener('inkwell-scene', pause)
+    import('../world/live').then(({ startLive }) => {
+      if (!alive) return
+      live.current = startLive(ref.current, { still: !motion, onShown: k => alive && setShown(k), onLost: () => { if (alive) { setShown(''); if (run < 5) setTimeout(() => alive && setRun(run + 1), 700) } } }); live.current.show(...want.current); if (!sceneOn) live.current.pause(true)
+    }).catch(e => console.warn('live scene unavailable, showing the poster', e))
+    return () => { alive = false; removeEventListener('inkwell-scene', pause); live.current?.stop(); live.current = null }
+  }, [motion, run])
+  useEffect(() => { const t = setTimeout(() => live.current?.show(theme, night), 120); return () => clearTimeout(t) }, [theme, night])   // picture first, then the moving scene
+  return <><canvas key={run} ref={ref} className="live-scene" aria-hidden /><img className={'scene-poster' + (shown === key ? ' gone' : '')} src={posterUrl(theme, night)} alt="" aria-hidden /></>
 }
 
 export function Background({ theme, mode, motion = true }) {
@@ -178,39 +188,11 @@ export function SidebarDecor({ theme }) {
   return null
 }
 
-const SHOTS = {
-  ocean: [{ time: 14 }, { time: 31, warm: .9, horizon: .55 }, { time: 47, horizon: .72 }, { time: 63, night: 1, horizon: .55 }, { time: 80, horizon: .4 }],
-  cottage: [{ time: 20 }, { time: 44, warm: .9 }, { time: 71 }, { time: 95, night: 1 }, { time: 130 }]
-}
-/* Scene thumbnails are rendered once, when the tablet is idle, and kept in localStorage,
-   so lists open instantly instead of re-rendering shader frames every time. */
-const THUMB_KEY = 'inkwell-thumbs-v2'
-let thumbStore = null
-const store = () => { if (!thumbStore) { try { thumbStore = JSON.parse(localStorage.getItem(THUMB_KEY)) || {} } catch { thumbStore = {} } } return thumbStore }
-const idle = (f) => (window.requestIdleCallback ? requestIdleCallback(f, { timeout: 2000 }) : setTimeout(f, 250))
-const unidle = id => (window.cancelIdleCallback ? cancelIdleCallback(id) : clearTimeout(id))
-function SceneThumb({ theme, shot }) {
-  const key = theme + (SCENES[theme] || '').length + JSON.stringify(shot)
-  const [url, setUrl] = useState(() => store()[key] || null)
-  useEffect(() => {
-    if (url) return
-    const id = idle(() => {
-      const u = sceneStill(theme, 100, 116, shot)
-      if (!u) return
-      const st = store(), live = Object.keys(SCENES).map(t => t + SCENES[t].length)
-      for (const k of Object.keys(st)) if (!live.some(p => k.startsWith(p))) delete st[k]   // drop thumbnails of older scene versions
-      st[key] = u
-      try { localStorage.setItem(THUMB_KEY, JSON.stringify(st)) } catch { /* storage full: keep in memory */ }
-      setUrl(u)
-    })
-    return () => unidle(id)
-  }, [key]) // eslint-disable-line
-  return url ? <img className="thumb" src={url} alt="" draggable={false} /> : <div className={'thumb thumb-wait tw-' + theme} />
-}
-
+/* note thumbnails: different corners of the theme's scene */
+const SPOTS = { ocean: ['82% 60%', '30% 90%', '40% 40%', '95% 80%', '8% 55%'], cottage: ['88% 45%', '12% 35%', '40% 95%', '62% 70%', '5% 80%'] }
 export function Thumb({ theme, i }) {
-  const shots = SHOTS[theme]
-  return shots ? <SceneThumb theme={theme} shot={shots[i % shots.length]} /> : null
+  const p = SPOTS[theme]; if (!p) return null
+  return <span className="thumb" style={{ backgroundImage: `url(${posterUrl(theme, i % 4 === 3)})`, backgroundSize: 'auto 190%', backgroundPosition: p[i % p.length] }} />
 }
 
 export function EmptyBook({ theme }) {

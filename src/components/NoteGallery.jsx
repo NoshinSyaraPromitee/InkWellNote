@@ -1,12 +1,14 @@
-/* "Walk the library": notes hang as framed prints on the curved walls of a round hall (three.js).
-   Scroll / drag to walk, tap a print to step closer, tap again to open it. */
-import React, { useEffect, useRef, useState } from 'react'
+/* "Walk the library": notes hang as framed prints in a round arcade around a courtyard (world/hall.js).
+   Scroll / drag to walk, tap a print to step closer, tap again to open it. Some frames are doorways to other themes. */
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Plus } from 'lucide-react'
-import { GALLERY } from '../lib/themes'
+import { GALLERY, THEMES } from '../lib/themes'
 import { strokePath } from '../lib/ink'
 import { preview } from './Shell'
-import { buildDecor } from '../lib/galleryDecor'
+import { createEngine, disposeWorld } from '../world/engine'
+import { buildHall, PRINT } from '../world/hall'
+import { posterUrl } from './Decor'
 
 const MAX = 48 // most recent notes shown in the hall (the LIST view shows everything)
 const TW = 480, TH = Math.round(480 * 1.36)
@@ -60,8 +62,7 @@ function printCanvas(n, P) {
   x.fillStyle = P.accent; x.fillRect(pad, y, 80, 3); y += 22
   x.fillStyle = P.ink
   const area = [pad, y, TW - pad * 2, TH - y - 80]
-  if (n.type === 'ink') drawStrokes(x, n.ink?.strokes || [], ...area)
-  else if (n.type === 'canvas') {
+  if (n.type === 'canvas') {
     const items = n.board?.items || []
     let X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity
     items.forEach(i => { X0 = Math.min(X0, i.x); Y0 = Math.min(Y0, i.y); X1 = Math.max(X1, i.x + i.w); Y1 = Math.max(Y1, i.y + i.h) })
@@ -88,7 +89,9 @@ function printCanvas(n, P) {
   } else {
     x.font = `400 ${P.bodySize}px "${P.body}"`; x.globalAlpha = .82
     const lh = P.bodySize * 1.32
-    wrapLines(x, preview(n) || (n.type === 'pdf' ? `${n.pdf?.pages || ''} pages` : ''), area[2], Math.floor(area[3] / lh)).forEach((l, i) => x.fillText(l, area[0], area[1] + i * lh))
+    const words = preview(n) || (n.type === 'pdf' ? `${n.pdf?.pages || ''} pages` : ''), ink = n.ink?.strokes || []
+    const rows = wrapLines(x, words, area[2], Math.floor(area[3] / lh * (ink.length ? .4 : 1))); rows.forEach((l, i) => x.fillText(l, area[0], area[1] + i * lh))
+    if (ink.length) { const top = words ? rows.length * lh + 14 : 0; drawStrokes(x, ink, area[0], area[1] + top, area[2], area[3] - top) }
     x.globalAlpha = 1
   }
   x.font = '500 15px "DM Mono"'; x.fillStyle = P.ink; x.globalAlpha = .6
@@ -96,218 +99,172 @@ function printCanvas(n, P) {
   x.textAlign = 'right'; x.fillText((n.tags || []).slice(0, 2).map(t => '#' + t).join('  '), TW - pad, TH - pad - 16)
   return c
 }
+/* a painted doorway to another theme */
+function doorCanvas(theme, P, redraw) {
+  const c = document.createElement('canvas'); c.width = TW; c.height = TH
+  const x = c.getContext('2d'); x.fillStyle = '#1b1613'; x.fillRect(0, 0, TW, TH)
+  const im = new Image()
+  im.onload = () => {
+    const s = Math.max(TW / im.width, TH / im.height), w = im.width * s, h = im.height * s, fx = { cottage: .66, autumn: .74, ocean: .78, library: .5 }[theme]
+    x.drawImage(im, (TW - w) * fx, (TH - h) / 2, w, h)
+    const g = x.createLinearGradient(0, TH * .7, 0, TH); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.72)'); x.fillStyle = g; x.fillRect(0, 0, TW, TH)
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '500 15px "DM Mono"'; x.fillText('STEP INTO', TW / 2, TH - 84); x.font = 'italic 400 46px Newsreader'; x.fillText(THEMES[theme].name, TW / 2, TH - 38); redraw()
+  }
+  im.src = posterUrl(theme); return c
+}
 function labelCanvas(n, P) {
   const c = document.createElement('canvas'); c.width = 640; c.height = 200
-  const x = c.getContext('2d'); x.fillStyle = P.ui; x.textBaseline = 'alphabetic'
-  x.font = 'italic 400 52px Newsreader'; x.fillText((n?.title || 'A new page').slice(0, 26), 20, 70)
+  const x = c.getContext('2d'); x.textAlign = 'center'; x.fillStyle = P.light ? '#2a2a2a' : '#f4e6c8'; x.shadowColor = P.light ? 'rgba(255,255,255,.7)' : 'rgba(0,0,0,.8)'; x.shadowBlur = 10
+  x.font = 'italic 400 52px Newsreader'; x.fillText((n?.door ? THEMES[n.door].name : n?.title || 'A new page').slice(0, 26), 320, 70)
   x.font = '400 28px "DM Mono"'; x.globalAlpha = .7
-  x.fillText(n ? `${new Date(n.updated).getFullYear()} \u00b7 ${TYPE_LABEL[n.type] || 'NOTE'}` : 'TAP TO BEGIN', 20, 130)
+  x.fillText(n?.door ? 'DOORWAY' : n ? `${new Date(n.updated).getFullYear()} \u00b7 ${TYPE_LABEL[n.type] || 'NOTE'}` : 'TAP TO BEGIN', 320, 130)
   return c
 }
 
 /* Drawn prints are kept between rebuilds (the hall rebuilds whenever any note changes),
    so only new or edited notes are redrawn. Only the current set is kept, so it can't grow. */
 let printCache = new Map()
-function drawPrints(list, P, key) {
+function drawPrints(list, P, key, redraw) {
   const next = new Map()
   const out = list.map(n => {
-    const k = key + (n ? n.id + ':' + n.updated : 'empty')
-    const hit = printCache.get(k) || { c: printCanvas(n, P), l: labelCanvas(n, P) }
+    const k = key + (n ? (n.door || n.id + ':' + n.updated) : 'empty')
+    const hit = printCache.get(k) || { c: n?.door ? doorCanvas(n.door, P, redraw) : printCanvas(n, P), l: labelCanvas(n, P) }
     next.set(k, hit); return hit
   })
   printCache = next
   return out
 }
 
-/* ---------- textures for the hall ---------- */
-const tex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t }
-function radialTex(inner, outer, a) {
-  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d')
-  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, inner); g.addColorStop(a, inner); g.addColorStop(1, outer)
-  x.fillStyle = g; x.fillRect(0, 0, 256, 256); return tex(c)
-}
-function topGlowTex(rgb, a) {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 512; const x = c.getContext('2d')
-  x.save(); x.translate(128, 186); x.scale(1, 1.3)
-  const g = x.createRadialGradient(0, 0, 0, 0, 0, 128)
-  g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(.32, `rgba(${rgb},${a * .62})`); g.addColorStop(.66, `rgba(${rgb},${a * .2})`); g.addColorStop(1, `rgba(${rgb},0)`)
-  x.fillStyle = g; x.fillRect(-128, -186, 256, 512); x.restore()
-  x.globalCompositeOperation = 'destination-in'
-  const v = x.createLinearGradient(0, 0, 0, 512); v.addColorStop(0, '#000'); v.addColorStop(.4, '#000'); v.addColorStop(.7, 'rgba(0,0,0,.16)'); v.addColorStop(.9, 'rgba(0,0,0,0)')
-  x.fillStyle = v; x.fillRect(0, 0, 256, 512)
-  return tex(c)
-}
-const shade = (hex, f) => { const c = new THREE.Color(hex); c.multiplyScalar(f); return '#' + c.getHexString() }
-function bentPlane(w, h, rr, sign) {
-  const geo = new THREE.PlaneGeometry(w, h, 32, 1), p = geo.attributes.position
-  for (let i = 0; i < p.count; i++) { const px = p.getX(i); p.setZ(i, sign * (rr - Math.sqrt(rr * rr - px * px))) }
-  p.needsUpdate = true; return geo
-}
+const tex = c => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t }
 
 /* ---------- component ---------- */
-export default function NoteGallery({ notes, theme, mode, open, onNew, headline, toggle }) {
-  const wrapRef = useRef(null), canvasRef = useRef(null), pillRef = useRef(null), flyRef = useRef(null), hintRef = useRef(null)
-  const api = useRef({})
-  const [ready, setReady] = useState(false)
+/* If the device takes the graphics memory back (common on Android), a fresh gallery replaces the lost one. */
+export default function NoteGallery(props) {
+  const [k, setK] = useState(0)
+  return <Hall key={k} {...props} onLost={() => setTimeout(() => setK(k + 1), 700)} />
+}
+
+function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLost }) {
+  const wrapRef = useRef(null), canvasRef = useRef(null), pillRef = useRef(null), flyRef = useRef(null)
+  const api = useRef({}), latest = useRef({})
+  latest.current = { open, onNew, onTheme }
+  const [ready, setReady] = useState('')
   const [fontsOk, setFontsOk] = useState(false)
+  const night = mode === 'dark', room = theme + (night ? '-dark' : '')
   const shown = notes.slice(0, MAX)
   const key = shown.map(n => n.id + ':' + n.updated).join('|')
-  const P = GALLERY[mode === 'dark' && (theme === 'ocean' || theme === 'cottage') ? theme + 'Dark' : theme]
+  const P = GALLERY[night && (theme === 'ocean' || theme === 'cottage') ? theme + 'Dark' : theme]
+  // the ring holds every note once, then doorways to the other worlds, and repeats if there is room
+  const doors = Object.keys(THEMES).filter(t => t !== theme)
+  const list = useMemo(() => [...(shown.length ? shown : [null]), ...doors.map(d => ({ door: d }))], [key, theme]) // eslint-disable-line
+  const N = Math.max(24, Math.ceil(list.length / 4) * 4)
 
   useEffect(() => { let alive = true; fontsFor(P).then(() => alive && setFontsOk(true)); return () => { alive = false } }, [P])
+  useEffect(() => { dispatchEvent(new CustomEvent('inkwell-scene', { detail: false })); return () => { dispatchEvent(new CustomEvent('inkwell-scene', { detail: true })) } }, [])
+
+  // one engine for the life of the gallery; rooms are swapped inside it
+  const engine = useRef(null)
+  useEffect(() => {
+    engine.current = createEngine(canvasRef.current, { budget: 900000, fps: 40, onLost: () => { setReady(''); onLost() }, onReady: w => setReady(w.room) })
+    return () => { engine.current.stop(); engine.current = null }
+  }, [])
 
   useEffect(() => {
-    if (!fontsOk) return
-    const wrap = wrapRef.current, canvas = canvasRef.current
-    let disposed = false, raf = 0
-    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
-    renderer.outputColorSpace = THREE.SRGBColorSpace
-    const scene = new THREE.Scene()
-    scene.background = new THREE.Color(P.wall)
-    const camera = new THREE.PerspectiveCamera(56, 1, .05, 120)
-    const disposables = []
-    const track = o => (disposables.push(o), o)
+    const E = engine.current, wrap = wrapRef.current, canvas = canvasRef.current
+    let alive = true, W = null, cleanup = () => {}
+    ;(async () => {
+      E.U.density = matchMedia('(pointer:coarse)').matches ? .7 : 1
+      const g = buildHall(E, theme, night, N)
+      for (;;) { const s = g.next(); if (s.done) { W = s.value; break } await new Promise(r => setTimeout(r)); if (!alive) return }
+      W.room = room; await E.warm(W); if (!alive) { disposeWorld(W); return }
+      cleanup = walk(W); E.show(W)
+    })()
 
-    const list = shown.length ? shown : [null]
-    const N = Math.max(36, list.length), R = N / 2, RIN = R - 5.8, H = 6.2, STEP = Math.PI * 2 / N
-    const PW = 1.36, PH = PW * 1.36, PY = 1.95
-    scene.fog = new THREE.Fog(new THREE.Color(P.wall), 10, 46)
+    function walk(W) {
+    const { scene, camera, R, STEP } = W, PW = PRINT.w, PH = PRINT.h, PY = PRINT.y
+    const pull = W.update; W.update = null
+    let frames = [], prints = [], own = []
+    const geo = new THREE.PlaneGeometry(PW, PH), labelGeo = new THREE.PlaneGeometry(.92, .92 * 200 / 640)
+    function hang(list, P) {                                            // (re)hang only the prints; the room stays
+      for (const f of frames) scene.remove(f.group); own.forEach(o => o.dispose()); own = []
+      prints = drawPrints(list, P, theme + mode, () => { prints.forEach(p => { p.t.needsUpdate = true }) }).map(({ c, l }) => { const t = tex(c), lt = tex(l); const m = new THREE.MeshBasicMaterial({ map: t, color: night ? 0xb8b8b8 : 0xd2d2d2 }), lm = new THREE.MeshBasicMaterial({ map: lt, transparent: true, depthWrite: false }); own.push(t, lt, m, lm); return { c, t, m, lm } })
+      frames = Array.from({ length: N }, (_, s) => {
+        const g = new THREE.Group(), idx = s % list.length; W.slot(s).decompose(g.position, g.quaternion, g.scale)
+        const pr = new THREE.Mesh(geo, prints[idx].m); pr.position.set(0, PY, .062); pr.userData.slot = s
+        const lb = new THREE.Mesh(labelGeo, prints[idx].lm); lb.position.set(0, .64, .215); g.add(pr, lb); scene.add(g)
+        return { slot: s, idx, item: list[idx], a: s * STEP, group: g, print: pr }
+      })
+    }
 
-    const light = !!P.light, night = mode === 'dark'
-    const NI = Math.round(N * 2 / 3)
-    const decor = buildDecor({ scene, theme, night, R, RIN, H, N, NI, track })
-    const shadeMat = map => track(new THREE.MeshBasicMaterial({ map, color: night ? 0x5e5e66 : 0xffffff }))
-    const outer = new THREE.Mesh(track(new THREE.CylinderGeometry(R, R, H, 160, 1, true)), shadeMat(decor.outerMap))
-    outer.material.side = THREE.BackSide; outer.position.y = H / 2; scene.add(outer)
-    const inner = new THREE.Mesh(track(new THREE.CylinderGeometry(RIN, RIN, H, 120, 1, true)), shadeMat(decor.innerMap))
-    inner.position.y = H / 2; scene.add(inner)
-    const floor = new THREE.Mesh(track(new THREE.CircleGeometry(R, 160)), shadeMat(decor.floorMap))
-    floor.rotation.x = -Math.PI / 2; scene.add(floor)
-    const ceil = new THREE.Mesh(track(new THREE.CircleGeometry(R, 160)), track(new THREE.MeshBasicMaterial({ color: shade(P.wall, light ? .95 : .85), side: THREE.BackSide })))
-    ceil.rotation.x = -Math.PI / 2; ceil.position.y = H; scene.add(ceil)
-
-    const glowTex = track(topGlowTex(P.glow, light ? .55 : .95)), shadowTex = track(radialTex('rgba(0,0,0,0.45)', 'rgba(0,0,0,0)', .25))
-    const frameMat = track(new THREE.MeshBasicMaterial({ color: P.frame }))
-    const frameGeo = track(new THREE.BoxGeometry(PW + .07, PH + .07, .06)), printGeo = track(new THREE.PlaneGeometry(PW, PH))
-    const GW = PW * 1.75, GH = PH * 1.6, GY = PY + PH * .276
-    const haloOut = track(bentPlane(GW, GH, R - .02, 1)), haloIn = track(bentPlane(GW, GH, RIN + .02, -1))
-    const shadowGeo = track(new THREE.PlaneGeometry(PW * 1.25, PH * 1.18)), labelGeo = track(new THREE.PlaneGeometry(.92, .92 * 200 / 640))
-    const prints = drawPrints(list, P, theme + mode).map(({ c, l }) => ({ c, t: track(tex(c)), l: track(tex(l)) }))
-    prints.forEach(p => { p.t.anisotropy = renderer.capabilities.getMaxAnisotropy() })
-
-    const frames = [], slots = []
-    for (let s = 0; s < N; s++) slots.push({ side: 'out', a: s * STEP, idx: s % list.length })
-    for (let k = 0; k < NI; k++) slots.push({ side: 'in', a: (k + .5) * Math.PI * 2 / NI, idx: (k + Math.min(4, list.length - 1)) % list.length })
-    slots.forEach(({ side, a, idx }, s) => {
-      const g = new THREE.Group(), rr = side === 'out' ? R - .02 : RIN + .02
-      g.position.set(rr * Math.cos(a), 0, rr * Math.sin(a))
-      if (side === 'out') g.lookAt(0, 0, 0); else g.lookAt(2 * g.position.x, 0, 2 * g.position.z)
-      const halo = new THREE.Mesh(side === 'out' ? haloOut : haloIn, track(new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false })))
-      halo.position.set(0, GY, .005); g.add(halo)
-      const sh = new THREE.Mesh(shadowGeo, track(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })))
-      sh.position.set(.05, PY - .06, .01); g.add(sh)
-      const fr = new THREE.Mesh(frameGeo, frameMat); fr.position.set(0, PY, .045); g.add(fr)
-      const pr = new THREE.Mesh(printGeo, track(new THREE.MeshBasicMaterial({ map: prints[idx].t }))); pr.position.set(0, PY, .077); g.add(pr)
-      pr.userData.slot = s
-      const lb = new THREE.Mesh(labelGeo, track(new THREE.MeshBasicMaterial({ map: prints[idx].l, transparent: true })))
-      lb.position.set(-PW / 2 + .46, PY - PH / 2 - .38, .02); g.add(lb)
-      scene.add(g); frames.push({ slot: s, idx, side, a, group: g, print: pr })
-    })
-
-    /* ---------- camera poses (from the print-gallery walk) ---------- */
-    const size = { w: 1, h: 1 }
+    /* ---------- camera ---------- */
+    const size = { w: 1, h: 1 }, measure = () => { const r = wrap.getBoundingClientRect(); size.w = Math.max(1, r.width); size.h = Math.max(1, r.height); return r }
+    measure()
     const portrait = () => size.w < size.h
-    const D = () => portrait() ? .14 + STEP * .9 : .14
-    const WALK = () => portrait() ? { r: R - 2.6, yaw: -.42, y: 1.9, pitch: -.1 } : { r: R - 2.4, yaw: -.3, y: 1.92, pitch: -.12 }
-    const FOCUS = side => portrait()
-      ? (side === 'in' ? { r: RIN + 5.2, yaw: -Math.PI / 2, y: PY - 1.05, pitch: 0 } : { r: R - 5.2, yaw: Math.PI / 2, y: PY - 1.05, pitch: 0 })
-      : (side === 'in' ? { r: RIN + 4.26, yaw: -Math.PI / 2, y: PY - .52, pitch: 0 } : { r: R - 4.26, yaw: Math.PI / 2, y: PY - .52, pitch: 0 })
-    const poseFor = (kind, th, side = 'out') => ({ th, ...(kind === 'walk' ? WALK() : FOCUS(side)) })
-    const tmpL = new THREE.Vector3(), tmpV = new THREE.Vector3()
-    function applyPose(p) {
-      const c = Math.cos(p.th), s = Math.sin(p.th)
-      camera.position.set(p.r * c, p.y, p.r * s)
-      const tx = s, tz = -c
-      const dx = Math.cos(p.yaw) * tx + Math.sin(p.yaw) * c, dz = Math.cos(p.yaw) * tz + Math.sin(p.yaw) * s
-      tmpL.set(camera.position.x + dx, p.y + p.pitch, camera.position.z + dz); camera.lookAt(tmpL)
+    const D = () => portrait() ? .06 + STEP * .75 : .06 + STEP * .12
+    const WALK = () => portrait() ? { r: R - 2.7, yaw: -.12, y: 1.95, pitch: -.08 } : { r: R - 2.5, yaw: -.42, y: 1.95, pitch: -.05 }
+    const FOCUS = () => ({ r: R - (portrait() ? 3.7 : 3.55), yaw: Math.PI / 2, y: PY, pitch: 0 })
+    const poseFor = (kind, th) => ({ th, ...(kind === 'walk' ? WALK() : FOCUS()) })
+    const tmpL = new THREE.Vector3(), tmpV = new THREE.Vector3(), ptr = { x: 0, y: 0 }
+    function applyPose(p, t, amt) {
+      const c = Math.cos(p.th), s = Math.sin(p.th), yaw = p.yaw - ptr.x * .09 * amt, bob = reduce ? 0 : Math.sin(t * .9) * .018 * amt
+      camera.position.set(p.r * c, p.y + bob, p.r * s)
+      tmpL.set(camera.position.x + Math.cos(yaw) * s + Math.sin(yaw) * c, p.y + bob + p.pitch + ptr.y * .06 * amt, camera.position.z - Math.cos(yaw) * c + Math.sin(yaw) * s); camera.lookAt(tmpL)
     }
     const lerp = (a, b, t) => a + (b - a) * t
-    const glidePose = (a, b, t) => { const m = 1 - Math.pow(1 - t, 4), q = 1 - Math.pow(1 - t, 2), c = 1 - Math.pow(1 - t, 3)
-      return { th: lerp(a.th, b.th, m), r: lerp(a.r, b.r, c), yaw: lerp(a.yaw, b.yaw, q), y: lerp(a.y, b.y, c), pitch: lerp(a.pitch, b.pitch, c) } }
-    const mixPose = (a, b, t) => ({ th: lerp(a.th, b.th, t), r: lerp(a.r, b.r, t), yaw: lerp(a.yaw, b.yaw, t), y: lerp(a.y, b.y, t), pitch: lerp(a.pitch, b.pitch, t) })
+    const mixPose = (a, b, f) => ({ th: lerp(a.th, b.th, f.m), r: lerp(a.r, b.r, f.c), yaw: lerp(a.yaw, b.yaw, f.q), y: lerp(a.y, b.y, f.c), pitch: lerp(a.pitch, b.pitch, f.c) })
+    const ease = t => ({ m: 1 - Math.pow(1 - t, 4), q: 1 - Math.pow(1 - t, 2), c: 1 - Math.pow(1 - t, 3) })
 
-    const st = { mode: 'walk', th: 0, thTarget: 0, glide: null, focusSlot: -1, pose: null }
-    st.th = st.thTarget = D(); st.pose = poseFor('walk', st.th)
-    const walkPose = () => poseFor('walk', st.th)
-    const GLIDE = reduce ? 0 : 950
-    function startGlide(to, then) { st.glide = { from: { ...st.pose }, to, t0: performance.now(), dur: GLIDE, then }; st.mode = 'glide' }
-    function setHint(focus) {
-      const el = hintRef.current; if (!el) return
-      el.children[0].textContent = focus ? 'Tap the note again to open it' : 'Scroll or drag to walk round'
-      el.children[1].textContent = focus ? 'Esc or tap away to step back' : 'Tap a note to look closer'
-    }
+    const st = { mode: 'walk', th: D(), thTarget: D(), glide: null, focusSlot: -1, pose: null, idle: 0 }
+    st.pose = poseFor('walk', st.th)
+    const startGlide = (to, then, dur = 950) => { st.glide = { from: { ...st.pose }, to, t0: performance.now(), dur: reduce ? 0 : dur, then }; st.mode = 'glide' }
     function focusSlot(s) {
-      const f = frames[s]
-      let a = f.a; while (a - st.pose.th > Math.PI) a -= Math.PI * 2; while (a - st.pose.th < -Math.PI) a += Math.PI * 2
-      st.focusSlot = s; setHint(true)
-      startGlide(poseFor('focus', a, f.side), () => { st.mode = 'focus'; st.th = st.thTarget = a + D() })
+      let a = frames[s].a; while (a - st.pose.th > Math.PI) a -= Math.PI * 2; while (a - st.pose.th < -Math.PI) a += Math.PI * 2
+      st.focusSlot = s; startGlide(poseFor('focus', a), () => { st.mode = 'focus'; st.th = st.thTarget = a + D() })
     }
     function stepBack() {
       if (st.mode !== 'focus') return
-      st.th = st.thTarget = st.pose.th + D(); setHint(false); pillRef.current?.classList.remove('on')
-      startGlide(walkPose(), () => { st.mode = 'walk'; st.focusSlot = -1 })
+      st.th = st.thTarget = st.pose.th + D(); pillRef.current?.classList.remove('on')
+      startGlide(poseFor('walk', st.th), () => { st.mode = 'walk'; st.focusSlot = -1 })
     }
-    const stepPrint = d => { if (st.mode === 'focus') stepBack(); st.thTarget = (Math.round((st.thTarget - D()) / STEP) - d) * STEP + D() }
+    const stepPrint = d => { st.idle = 0; if (st.mode === 'focus') { focusSlot(((st.focusSlot - d) % N + N) % N); return } st.thTarget = (Math.round((st.thTarget - D()) / STEP) - d) * STEP + D() }
 
-    function rectOf() { return wrap.getBoundingClientRect() }
     const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
-    const meshes = frames.map(f => f.print)
     function pick(cx, cy) {
-      const r = rectOf(); ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera)
-      const hit = ray.intersectObjects(meshes, false)[0]; return hit ? hit.object.userData.slot : -1
+      const r = wrap.getBoundingClientRect(); ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera)
+      const hit = ray.intersectObjects(frames.map(f => f.print), false)[0]; return hit ? hit.object.userData.slot : -1
     }
     function projectSlot(s) {
-      const f = frames[s], pts = [[-PW / 2, PY + PH / 2], [PW / 2, PY + PH / 2], [-PW / 2, PY - PH / 2], [PW / 2, PY - PH / 2]]
-      let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
-      pts.forEach(([px, py]) => { tmpV.set(px, py, .08); f.group.localToWorld(tmpV); tmpV.project(camera)
-        const sx = (tmpV.x + 1) / 2 * size.w, sy = (1 - tmpV.y) / 2 * size.h; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy) })
+      const f = frames[s]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
+      for (const px of [-PW / 2, PW / 2]) for (const py of [PY - PH / 2, PY + PH / 2]) { tmpV.set(px, py, .08); f.group.localToWorld(tmpV); tmpV.project(camera); const sx = (tmpV.x + 1) / 2 * size.w, sy = (1 - tmpV.y) / 2 * size.h; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy) }
       return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
     }
     function openSlot(s) {
-      const n = list[frames[s].idx]
-      if (!n) { onNew(); return }
-      const r = projectSlot(s), fl = flyRef.current
-      if (!fl || reduce) { open(n.id); return }
-      fl.style.backgroundImage = `url(${prints[frames[s].idx].c.toDataURL('image/jpeg', .85)})`
+      const n = frames[s].item, go = () => (!n ? latest.current.onNew() : n.door ? latest.current.onTheme(n.door) : latest.current.open(n.id))
+      if (n?.door) { startGlide({ ...st.pose, r: R - .9 }, () => { go() }, 700); wrap.classList.add('through'); setTimeout(() => wrap.classList.remove('through'), 1100); return }   // walk into the painting
+      if (!n) return go()
+      const fl = flyRef.current; if (!fl || reduce) return go()
+      const r = projectSlot(s); fl.style.backgroundImage = `url(${prints[frames[s].idx].c.toDataURL('image/jpeg', .85)})`
       const tw = Math.min(size.w * .55, 560), th = tw * 1.36, tx = (size.w - tw) / 2, ty = Math.max(20, (size.h - th) / 2)
       fl.style.width = tw + 'px'; fl.style.height = th + 'px'; fl.style.display = 'block'
-      const a = fl.animate([{ transform: `translate(${r.x}px,${r.y}px) scale(${r.w / tw},${r.h / th})`, opacity: 1 },
-        { transform: `translate(${tx}px,${ty}px) scale(1,1)`, opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.25,.75,.25,1)', fill: 'forwards' })
-      a.onfinish = () => open(n.id)
+      fl.animate([{ transform: `translate(${r.x}px,${r.y}px) scale(${r.w / tw},${r.h / th})` }, { transform: `translate(${tx}px,${ty}px) scale(1,1)` }], { duration: 420, easing: 'cubic-bezier(.25,.75,.25,1)', fill: 'forwards' }).onfinish = go
     }
 
     /* ---------- input ---------- */
-    const onWheel = e => {
-      e.preventDefault()
-      if (st.mode === 'focus') { stepBack(); return }
-      if (st.mode !== 'walk') return
-      st.thTarget -= (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * .0016
-    }
+    const fine = matchMedia('(pointer:fine)').matches
+    const onWheel = e => { e.preventDefault(); st.idle = 0; if (st.mode === 'focus') stepBack(); else if (st.mode === 'walk') st.thTarget -= (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * .0016 }
     let drag = null
     const pointer = { x: -1, y: -1 }
-    const onDown = e => { if (e.target !== canvas) return; drag = { x: e.clientX, y: e.clientY, th: st.thTarget, moved: false, id: e.pointerId } }
+    const onDown = e => { st.idle = 0; if (e.target === canvas) drag = { x: e.clientX, y: e.clientY, th: st.thTarget, moved: false, id: e.pointerId } }
     const onMove = e => {
       pointer.x = e.clientX; pointer.y = e.clientY
       if (!drag || drag.id !== e.pointerId) return
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y
       if (Math.max(Math.abs(dx), Math.abs(dy)) > 6 && !drag.moved) { drag.moved = true; wrap.classList.add('dragging'); if (st.mode === 'focus') { stepBack(); drag = null; wrap.classList.remove('dragging'); return } }
-      if (drag.moved && st.mode === 'walk') st.thTarget = drag.th + (Math.abs(dx) > Math.abs(dy) ? dx : dy) * (e.pointerType === 'mouse' ? .0022 : .0042)
+      if (drag.moved && st.mode === 'walk') st.thTarget = drag.th + (Math.abs(dx) > Math.abs(dy) ? dx : dy) * (e.pointerType === 'mouse' ? .0022 : .0042) * 18 / R
     }
     const onUp = e => {
       if (!drag || drag.id !== e.pointerId) return
-      const wasDrag = drag.moved; drag = null; wrap.classList.remove('dragging')
-      if (wasDrag) return
+      const wasDrag = drag.moved; drag = null; wrap.classList.remove('dragging'); if (wasDrag) return
       const s = pick(e.clientX, e.clientY)
       if (st.mode === 'walk' && s >= 0) focusSlot(s)
       else if (st.mode === 'focus') { if (s === st.focusSlot) openSlot(s); else if (s >= 0) focusSlot(s); else stepBack() }
@@ -315,65 +272,53 @@ export default function NoteGallery({ notes, theme, mode, open, onNew, headline,
     const onKey = e => {
       if (e.target.closest?.('input,textarea,select,[contenteditable]')) return
       if (e.key === 'Escape') stepBack()
-      if (st.mode === 'walk' && ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp'].includes(e.key)) stepPrint(e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1)
+      if (['ArrowRight', 'ArrowDown'].includes(e.key)) stepPrint(1)
+      if (['ArrowLeft', 'ArrowUp'].includes(e.key)) stepPrint(-1)
       if (st.mode === 'focus' && e.key === 'Enter') openSlot(st.focusSlot)
     }
-    wrap.addEventListener('wheel', onWheel, { passive: false })
-    wrap.addEventListener('pointerdown', onDown)
-    addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('keydown', onKey)
-    api.current = { prev: () => stepPrint(-1), next: () => stepPrint(1) }
+    wrap.addEventListener('wheel', onWheel, { passive: false }); wrap.addEventListener('pointerdown', onDown)
+    addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp); addEventListener('keydown', onKey)
+    const ro = new ResizeObserver(measure); ro.observe(wrap)
+    api.current = { prev: () => stepPrint(-1), next: () => stepPrint(1), hang, state: () => st.mode }
 
-    function resize() {
-      const r = rectOf(); size.w = Math.max(1, r.width); size.h = Math.max(1, r.height)
-      renderer.setSize(size.w, size.h, false); camera.aspect = size.w / size.h
-      camera.fov = size.w / size.h < 1 ? 70 : 56; camera.updateProjectionMatrix()
-    }
-    const ro = new ResizeObserver(resize); ro.observe(wrap); resize()
-
-    /* ---------- entrance + loop ---------- */
-    const end = poseFor('walk', st.th)
-    let intro = { t0: performance.now(), dur: reduce ? 0 : 1400, from: { ...end, th: end.th + .16, r: end.r - .35 }, to: end }
-    let last = performance.now()
-    const pill = pillRef.current
-    function tick(now) {
-      if (disposed) return
-      const dt = Math.min(.05, (now - last) / 1000); last = now
-      if (intro) { const t = intro.dur ? Math.min(1, (now - intro.t0) / intro.dur) : 1; st.pose = mixPose(intro.from, intro.to, t >= 1 ? 1 : 1 - Math.pow(2, -10 * t)); if (t >= 1) intro = null }
-      else if (st.mode === 'walk') { const k = reduce ? 1 : 1 - Math.exp(-dt / .36); st.th += (st.thTarget - st.th) * k; st.pose = walkPose() }
-      else if (st.mode === 'glide') { const g = st.glide, t = g.dur ? Math.min(1, (now - g.t0) / g.dur) : 1; st.pose = glidePose(g.from, g.to, t); if (t >= 1) { st.glide = null; g.then && g.then() } }
-      applyPose(st.pose)
-      decor.update(now)
-      const r = rectOf()
+    /* ---------- per frame ---------- */
+    const pill = pillRef.current; let last = performance.now(), pillFor = -1
+    st.pose = { ...st.pose, th: st.th + .3 }; startGlide(poseFor('walk', st.th), () => { st.mode = 'walk' }, 2200)      // stroll in
+    W.update = (t, p) => {
+      const now = performance.now(), dt = Math.min(.08, (now - last) / 1000); last = now
+      pull(t, { x: 0, y: 0 })                                             // lamps and living things (camera is set below)
+      ptr.x = p.x; ptr.y = p.y; st.idle += dt
+      if (st.mode === 'walk') {
+        if (st.idle > 9 && !reduce && !drag) st.thTarget -= dt * .035 * 12 / R                                              // left alone, the visit strolls on
+        st.th += (st.thTarget - st.th) * (reduce ? 1 : 1 - Math.exp(-dt / .36)); st.pose = poseFor('walk', st.th)
+      } else if (st.mode === 'glide') { const g = st.glide, k = g.dur ? Math.min(1, (now - g.t0) / g.dur) : 1; st.pose = mixPose(g.from, g.to, ease(k)); if (k >= 1) { st.glide = null; st.mode = 'focus'; g.then?.() } }
+      wrap.classList.toggle('near', st.focusSlot >= 0)
+      applyPose(st.pose, t, st.mode === 'focus' ? .25 : 1); camera.updateMatrixWorld()
       if (st.mode === 'focus' && pill) {
-        const fine = matchMedia('(pointer:fine)').matches
-        if (fine && pointer.x >= 0) {
-          const on = pick(pointer.x, pointer.y) === st.focusSlot; pill.classList.toggle('on', on)
-          if (on) pill.style.transform = `translate(${pointer.x - r.left}px,${pointer.y - r.top}px) translate(-50%,-50%)`
-        } else {
-          const p = projectSlot(st.focusSlot); pill.classList.add('on')
-          pill.style.transform = `translate(${p.x + p.w / 2}px,${p.y + p.h * .55}px) translate(-50%,-50%)`
-        }
+        if (pillFor !== st.focusSlot) { pillFor = st.focusSlot; const n = frames[pillFor].item; pill.textContent = n?.door ? 'STEP INTO ' + THEMES[n.door].name.toUpperCase() : n ? 'OPEN THE NOTE' : 'WRITE A NOTE' }
+        const r = wrap.getBoundingClientRect(), over = fine && pointer.x >= 0, q = projectSlot(st.focusSlot)
+        pill.classList.toggle('on', !over || pick(pointer.x, pointer.y) === st.focusSlot)
+        pill.style.transform = over ? `translate(${pointer.x - r.left}px,${pointer.y - r.top}px) translate(-50%,-50%)` : `translate(${q.x + q.w / 2}px,${q.y + q.h * .8}px) translate(-50%,-50%)`
       } else pill?.classList.remove('on')
-      if (st.mode === 'walk' && pointer.x >= 0 && !drag && matchMedia('(pointer:fine)').matches) canvas.style.cursor = pick(pointer.x, pointer.y) >= 0 ? 'pointer' : ''
-      renderer.render(scene, camera)
-      raf = requestAnimationFrame(tick)
+      if (fine && st.mode === 'walk' && !drag && pointer.x >= 0) canvas.style.cursor = pick(pointer.x, pointer.y) >= 0 ? 'pointer' : ''
     }
-    raf = requestAnimationFrame(tick)
-    setReady(true)
-
+    hang(latest.current.list, latest.current.P)
     return () => {
-      disposed = true; cancelAnimationFrame(raf); ro.disconnect()
+      ro.disconnect(); api.current = {}
       wrap.removeEventListener('wheel', onWheel); wrap.removeEventListener('pointerdown', onDown)
-      removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('keydown', onKey)
-      disposables.forEach(d => d.dispose && d.dispose()); renderer.dispose()
+      removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); removeEventListener('keydown', onKey)
+      own.forEach(o => o.dispose()); geo.dispose(); labelGeo.dispose()
     }
-    // eslint-disable-next-line
-  }, [key, theme, mode, fontsOk])
+    }
+    return () => { alive = false; cleanup(); if (W) disposeWorld(W) }
+  }, [theme, night, N]) // eslint-disable-line
+  latest.current.list = list; latest.current.P = P
+  useEffect(() => { if (fontsOk) api.current.hang?.(list, P) }, [list, P, fontsOk])
 
   return (
-    <div className={'gallery g-' + theme + (P.light ? ' light' : '') + (ready ? ' ready' : '')} ref={wrapRef} style={{ '--g-ui': P.ui, '--g-wall': P.wall }}>
+    <div className={'gallery g-' + theme + (P.light ? ' light' : '') + (ready === room ? ' ready' : '')} ref={wrapRef} style={{ '--g-ui': P.ui, '--g-wall': P.wall }}>
       <canvas ref={canvasRef} className="g-canvas" />
-      <div className="g-veil" />
+      <div className="g-veil" style={{ backgroundImage: `url(${posterUrl(theme, night)})` }} />
       <div className="g-ui">
         <button className="g-new" onClick={onNew}><Plus size={16} /> NEW NOTE</button>
         <div className="g-arrows">
