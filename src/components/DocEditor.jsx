@@ -3,7 +3,7 @@
    typed text right where you wrote it; the lasso converts, moves or deletes anything already on the page. */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Bold, Italic, Heading1, Heading2, List, ListChecks, Table, Code, Sigma, Link2, Image, Mic, Square, AudioLines, Video, Eye, Type, Camera,
-  Pen, Highlighter, Eraser, Undo2, Redo2, Lasso, WandSparkles, TextCursorInput, PenLine, Trash2, X, FileDown, GripVertical } from 'lucide-react'
+  Pen, Highlighter, Eraser, Undo2, Redo2, Lasso, WandSparkles, TextCursorInput, PenLine, Trash2, X, FileDown, GripVertical, Shapes } from 'lucide-react'
 import { renderMarkdown } from '../lib/markdown'
 import { addFile, updateFileMeta, uid } from '../lib/db'
 import { safeUrl } from '../lib/safe'
@@ -12,7 +12,8 @@ import { toLatex, ocrImage } from '../lib/ocr'
 import { strokesBBox } from '../lib/ink'
 import { loader } from '../lib/loader'
 import { useFileUrls, useRecorder, useDictation } from './Media'
-import { InkLayer, COLORS, useInkTools, strokesToSvg } from './Ink'
+import { eraserTargets, touched, rubOut } from '../lib/textEraser'
+import { InkLayer, COLORS, useInkTools, strokesToSvg, ToolOptions } from './Ink'
 import { useWriting } from './useWriting'
 import LiveEditor from './LiveEditor'
 
@@ -42,7 +43,7 @@ function TextBox({ box, scale, editing, setEditing, change, remove, locked }) {
     const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
     addEventListener('pointermove', move); addEventListener('pointerup', up)
   }
-  return <div className={'tbox' + (editing ? ' editing' : '')} style={{ left: box.x, top: box.y, width: box.w, fontSize: box.size, color: box.color }}>
+  return <div data-box={box.id} className={'tbox' + (editing ? ' editing' : '')} style={{ left: box.x, top: box.y, width: box.w, fontSize: box.size, color: box.color }}>
     {editing && !locked && <span className="tb-bar"><button onPointerDown={e => drag(e, 'm')} title="Move"><GripVertical size={15} /></button><button onPointerDown={e => { e.preventDefault(); remove() }} title="Delete"><X size={15} /></button></span>}
     {editing && !locked ? <textarea ref={ta} value={box.text} rows={1} onChange={e => change({ text: e.target.value })} onBlur={() => { setEditing(null); if (!box.text.trim()) remove() }} />
       : <div className="md" onClick={() => !locked && setEditing(box.id)} dangerouslySetInnerHTML={{ __html: renderMarkdown(box.text) }} />}
@@ -70,12 +71,27 @@ export default function DocEditor({ note, update, openTitle }) {
 
   /* ---------- one history for ink and text boxes ---------- */
   const past = useRef([]), future = useRef([]), now = useRef({}); now.current = { strokes, boxes }
-  const apply = (s, b) => update(n => ({ ink: { ...n.ink, strokes: s, paper: n.ink?.paper || paper, w: n.ink?.w || Math.round(W) }, boxes: b }))
-  const commit = (s = now.current.strokes, b = now.current.boxes) => { past.current.push(now.current); if (past.current.length > 60) past.current.shift(); future.current = []; now.current = { strokes: s, boxes: b }; apply(s, b) }
-  const travel = (from, to) => { if (!from.current.length) return; to.current.push(now.current); const p = from.current.pop(); now.current = p; apply(p.strokes, p.boxes); setPicked(null) }
+  const apply = (s, b, body) => update(n => ({ ...(body === undefined ? {} : { body }), ink: { ...n.ink, strokes: s, paper: n.ink?.paper || paper, w: n.ink?.w || Math.round(W) }, boxes: b }))
+  const snap = withBody => (withBody ? { ...now.current, body: note.body || '' } : now.current)                 // the typed text is remembered only when the eraser changed it
+  const commit = (s = now.current.strokes, b = now.current.boxes, body) => { past.current.push(snap(body !== undefined)); if (past.current.length > 60) past.current.shift(); future.current = []; now.current = { strokes: s, boxes: b }; apply(s, b, body) }
+  const travel = (from, to) => { if (!from.current.length) return; const p = from.current.pop(); to.current.push(snap(p.body !== undefined)); now.current = { strokes: p.strokes, boxes: p.boxes }; apply(p.strokes, p.boxes, p.body); setPicked(null) }
   const changeBox = (id, p) => { const b = now.current.boxes.map(x => (x.id === id ? { ...x, ...p } : x)); now.current = { ...now.current, boxes: b }; apply(now.current.strokes, b) }
   const removeBox = id => { setEditing(null); if (now.current.boxes.some(b => b.id === id)) commit(undefined, now.current.boxes.filter(b => b.id !== id)) }
   const [editing, setEditing] = useState(null)
+
+  /* ---------- eraser on typed text and boxes ---------- */
+  const rub = useRef(null), [wiped, setWiped] = useState([])
+  const onErase = p => {
+    if (!p) { rub.current = t.eraser.kinds.text ? { all: eraserTargets(inner.current, t.eraser.whole), hit: new Set() } : null; return }
+    const g = rub.current; if (!g) return
+    const n = g.hit.size; touched(g.all, p.clientX, p.clientY, t.eraser.size / 2).forEach(x => g.hit.add(x)); if (g.hit.size === n) return
+    const r = inner.current.getBoundingClientRect(); setWiped([...g.hit].flatMap(x => x.rects.map(q => ({ left: (q.left - r.left) / k, top: (q.top - r.top) / k, width: q.width / k, height: q.height / k }))))
+  }
+  const onEraseEnd = s => {
+    const hit = [...(rub.current?.hit || [])]; rub.current = null; setWiped([])
+    const old = note.body || '', out = hit.length ? rubOut(hit, old, now.current.boxes, (node, o) => ed.current.posAt(node, o)) : { body: old, boxes: now.current.boxes }
+    if (s !== now.current.strokes || hit.length) commit(s, out.boxes, out.body === old ? undefined : out.body)
+  }
 
   /* ---------- handwriting -> text, in place ---------- */
   const { status, queue, convert } = useWriting({
@@ -140,12 +156,12 @@ export default function DocEditor({ note, update, openTitle }) {
     [List, () => line('- '), 'List'], [ListChecks, () => line('- [ ] '), 'Checklist'], [Table, () => block('| Column | Column |\n|---|---|\n|  |  |'), 'Table'],
     [Code, () => insert('`', '`', 'code'), 'Code'], [Sigma, () => insert('$', '$', 'x^2'), 'Math'], [Link2, () => insert('[[', ']]', 'Note title'), 'Link note'],
     [Image, () => fileInput.current.click(), 'Attach image/file/video'], [Camera, () => camInput.current.click(), 'Scan document (OCR)'], [Video, () => block('https://www.youtube.com/watch?v='), 'Embed video']]
-  const pens = [[Pen, 'pen', 'Pen'], [WandSparkles, 'write', 'Magic pen: your handwriting becomes text'], [Highlighter, 'highlighter', 'Highlighter'], [Eraser, 'eraser', 'Eraser'], [Lasso, 'lasso', 'Lasso: circle something to convert, move or delete it'], [TextCursorInput, 'box', 'Text anywhere']]
+  const pens = [[Pen, 'pen', 'Pen'], [WandSparkles, 'write', 'Magic pen: your handwriting becomes text'], [Highlighter, 'highlighter', 'Highlighter'], [Shapes, 'shape', 'Shapes'], [Eraser, 'eraser', 'Eraser'], [Lasso, 'lasso', 'Lasso: circle something to convert, move or delete it'], [TextCursorInput, 'box', 'Text anywhere']]
   const draw = mode === 'draw'
 
   return (
     <div className="doc-editor">
-      <div className="toolbar">
+      <div className="tool-dock"><div className="toolbar">
         <span className="seg">{[['type', Type, 'Type'], ['draw', PenLine, 'Draw'], ['read', Eye, 'Read']].map(([m, I, label]) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); setPicked(null); setEditing(null) }}><I size={17} /><b>{label}</b></button>)}</span>
         <span className="sep" />
         {draw ? <>
@@ -165,6 +181,7 @@ export default function DocEditor({ note, update, openTitle }) {
           {dict.supported && <button className={dict.on ? 'on' : ''} onClick={dict.on ? dict.stop : dict.start} title="Dictate"><AudioLines size={18} /></button>}
         </>}
       </div>
+      {draw && <ToolOptions {...t} withText />}</div>
       <input ref={fileInput} type="file" multiple hidden onChange={e => { onFiles([...e.target.files]); e.target.value = '' }} />
       <input ref={camInput} type="file" accept="image/*" capture="environment" hidden onChange={e => { e.target.files[0] && onScan(e.target.files[0]); e.target.value = '' }} />
 
@@ -175,12 +192,13 @@ export default function DocEditor({ note, update, openTitle }) {
             : <Preview body={note.body} fileUrls={fileUrls} onWiki={openTitle} onToggleTask={i => update({ body: toggleMdTask(note.body, i) })} />}
           {boxes.map(b => <TextBox key={b.id} box={b} scale={k} editing={editing === b.id} setEditing={setEditing} locked={mode === 'read'} change={p => changeBox(b.id, p)} remove={() => removeBox(b.id)} />)}
           <InkLayer className="page-ink" strokes={strokes} commit={s => { const add = tool === 'write' && s.length > strokes.length; commit(s); if (add) queue(s[s.length - 1]) }} tool={tool === 'write' ? 'pen' : tool} color={color} size={size}
-            width={W} height={Math.max(h, 10)} toPoint={point} enabled={draw && ['pen', 'write', 'highlighter', 'eraser'].includes(tool)} style={{ pointerEvents: draw && !['lasso', 'box'].includes(tool) ? 'auto' : 'none' }} />
+            width={W} height={Math.max(h, 10)} toPoint={point} enabled={draw && ['pen', 'write', 'highlighter', 'shape', 'eraser'].includes(tool)} eraser={t.eraser} shape={t.shape} onErase={onErase} onEraseEnd={onEraseEnd} style={{ pointerEvents: draw && !['lasso', 'box'].includes(tool) ? 'auto' : 'none' }} />
+          {wiped.map((s, i) => <i key={i} className="wiped" style={s} />)}
           {draw && tool === 'box' && <div className="page-catch" onClick={e => { const [x, y] = point(e), id = uid(); commit(undefined, [...now.current.boxes, { id, x, y: Math.max(0, y - 14), w: Math.min(260, W - x), size: 20, color, text: '' }]); setEditing(id); setMode('type') }} />}
           {draw && tool === 'lasso' && <svg className="page-catch" width={W} height={h} {...lasso}>{loop && <path className="loop" d={'M' + loop.map(p => p.join(' ')).join('L')} />}</svg>}
           {picked && <div className="picked" style={{ left: bb.x0 - 10, top: bb.y0 - 10, width: bb.x1 - bb.x0 + 20, height: bb.y1 - bb.y0 + 20 }} onPointerDown={dragPicked}>
             <span className="pick-bar" style={{ transform: `scale(${1 / k})` }}>
-              {picked.strokes.length > 0 && <><button onClick={() => convert(picked.strokes)}><Type size={16} /> To text</button><button onClick={() => convert(picked.strokes, true)}><Sigma size={16} /> To math</button></>}
+              {picked.strokes.some(s => s.tool === 'pen') && <><button onClick={() => convert(picked.strokes.filter(s => s.tool === 'pen'))}><Type size={16} /> To text</button><button onClick={() => convert(picked.strokes.filter(s => s.tool === 'pen'), true)}><Sigma size={16} /> To math</button></>}
               <button title="Delete" onClick={() => { commit(strokes.filter(s => !picked.strokes.includes(s)), boxes.filter(b => !picked.boxes.includes(b))); setPicked(null) }}><Trash2 size={16} /></button>
             </span></div>}
           {status && <div className={'write-status' + (status.bad ? ' bad' : '')} style={{ left: status.x, top: status.y, transform: `scale(${1 / k})` }}>{status.text}</div>}

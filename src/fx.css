@@ -282,3 +282,39 @@ html.privacy-blur .frame{filter:blur(24px)}
 .page>.page-in>.md>:is(h1,h2,h3){margin-bottom:0;padding-top:.45em}.page>.page-in>.md>h1{font-size:1.75em;line-height:1.25}.page>.page-in>.md>h2{font-size:1.4em;line-height:1.3}
 @media (max-width:640px){.toolbar .seg button:not(.on) b{display:none}}
 .g-cap{transition:opacity .4s}.gallery.near .g-cap,.gallery.near .g-ui::before{opacity:0}
+
+/* ================= second tool row (eraser choices, shapes) ================= */
+.tool-dock{position:sticky;top:0;z-index:5;margin-bottom:10px;min-width:0;border-radius:12px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.tool-dock .toolbar,.tool-dock .ink-toolbar{position:static;margin-bottom:0}
+.tool-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:6px;padding:7px 10px;border:1px solid var(--line);border-radius:12px;background:var(--toolbar-bg);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font-size:14px;animation:row-in .22s ease-out}
+@keyframes row-in{from{opacity:0;transform:translateY(-6px)}}
+.tool-row .chip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;border-radius:99px;border:1px solid var(--line);background:var(--field-bg);font-weight:600}
+.tool-row .chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.tool-row .tip{width:34px;justify-content:center;padding:0}.tool-row .tip i{border-radius:50%;background:currentColor}
+.eraser-ring{fill:rgba(255,255,255,.35);stroke:var(--accent);opacity:0;pointer-events:none}
+.wiped{position:absolute;z-index:4;pointer-events:none;border-radius:4px;background:color-mix(in srgb,#d33 26%,transparent)}
+
+/* ================= selecting notes ================= */
+.select-btn,.list-new{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 15px;border-radius:99px;font-weight:600;font-size:14.5px;white-space:nowrap}
+.select-btn{background:var(--card-bg);color:var(--ink);border:1px solid var(--line)}
+.list-new{background:var(--accent);color:var(--accent-fg)}
+.select-bar{position:sticky;top:0;z-index:6;display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:8px 10px;margin-bottom:14px;border-radius:14px;background:var(--accent);color:var(--accent-fg);box-shadow:0 10px 26px rgba(0,0,0,.3);font-size:14px;animation:row-in .22s ease-out}
+.note-list .select-bar{margin-bottom:0}
+.select-bar button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 10px;border-radius:9px;font-weight:600}
+.select-bar button:hover:not(:disabled){background:rgba(255,255,255,.2)}
+.select-bar :disabled{opacity:.45}
+.select-bar select{max-width:120px;min-height:32px;border-radius:9px;border:1px solid currentColor;background:transparent;color:inherit;font:600 14px var(--font-ui)}.select-bar option{color:#1b1b1f;background:#fff}
+.select-bar .del{background:#b3261e;color:#fff}.select-bar .del:hover:not(:disabled){background:#d0342b}
+.tick{flex:none;align-self:center;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;border:2px solid var(--accent);background:var(--field-bg)}
+.tick.on{background:var(--accent);color:var(--accent-fg)}
+.note-card .tick{position:absolute;left:14px;bottom:12px;z-index:3}.note-card:has(.tick) .card-foot{padding-left:32px}
+.list-card,.note-card{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.list-card.picked-card{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--card-bg))}
+.note-card.picked-card{filter:brightness(1.06) saturate(1.1);outline:3px solid var(--accent);outline-offset:-3px}
+
+/* ================= recovery key ================= */
+.rec-key{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.rec-key code{padding:12px 16px;border-radius:12px;border:1px dashed currentColor;font:600 17px 'DM Mono',ui-monospace,monospace;letter-spacing:.06em;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
+.rec-key span{display:flex;gap:8px;flex-wrap:wrap}.rec-key .btn{display:inline-flex;align-items:center;gap:6px}
+.lg-box .rec-key .btn{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.4)}
+.mode-dark.theme-ocean .list-card:hover{background:rgba(32,50,80,.9)}

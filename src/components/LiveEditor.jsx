@@ -309,6 +309,7 @@ const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, plac
       const ins = before + text + '\n'
       v.dispatch({ changes: { from, to, insert: ins }, selection: { anchor: from + ins.length } }); v.focus()
     },
+    posAt: (node, offset) => view.current.posAtDOM(node, offset),
     focus: () => view.current?.focus()
   }), [])
 

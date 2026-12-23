@@ -1,8 +1,8 @@
 import React, { useState } from 'react'
 import { BookOpen, Library, Tags, Star, Clock, ListChecks, CalendarDays, Waypoints, Settings, Trash2,
   FolderPlus, Search, Plus, Menu, ChevronRight, ChevronDown, Pencil, X, Sun, Moon, User, Lock,
-  FileText, PenTool, Shapes, Kanban as KIcon, Table2, FileType2, ScanLine, Waves, Leaf, Feather } from 'lucide-react'
-import { addNotebook, updateNotebook, deleteNotebook } from '../lib/db'
+  FileText, PenTool, Shapes, Kanban as KIcon, Table2, FileType2, ScanLine, Waves, Leaf, Feather, CheckSquare, Check, ArchiveRestore, Tag } from 'lucide-react'
+import { addNotebook, updateNotebook, deleteNotebook, patchNote, trashNote, restoreNote, deleteNote } from '../lib/db'
 import { THEMES, tagColor } from '../lib/themes'
 import { TEMPLATES } from '../lib/templates'
 import { Stars, Pines, CardDecor, SidebarDecor, Thumb, EmptyBook } from './Decor'
@@ -115,18 +115,51 @@ export function ViewToggle({ value, onChange }) {
   </div>
 }
 
+/* Choosing several notes: `sel` is null when off, otherwise the chosen ids. */
+export function SelectBar({ sel, setSel, notes, notebooks, inTrash }) {
+  const chosen = notes.filter(n => sel.has(n.id)), none = !chosen.length, all = chosen.length === notes.length && !none
+  const each = async (fn, keep) => { await Promise.all(chosen.map(fn)); if (!keep) setSel(null) }
+  const pin = chosen.some(n => !n.pinned)
+  return <div className="select-bar" role="toolbar" aria-label="Selected notes">
+    <button onClick={() => setSel(null)} title="Stop selecting"><X size={18} /></button>
+    <b>{chosen.length} selected</b>
+    <button onClick={() => setSel(new Set(all ? [] : notes.map(n => n.id)))}><CheckSquare size={16} /> {all ? 'None' : 'All'}</button>
+    <span className="grow" />
+    {inTrash ? <button disabled={none} onClick={() => each(n => restoreNote(n.id))}><ArchiveRestore size={16} /> Restore</button> : <>
+      <button disabled={none} onClick={() => each(n => patchNote(n.id, { pinned: pin ? 1 : 0 }))}><Star size={16} /> {pin || none ? 'Pin' : 'Unpin'}</button>
+      <button disabled={none} onClick={() => { const t = prompt('Tag to add')?.trim().replace(/^#/, '').slice(0, 40); if (t) each(n => patchNote(n.id, { tags: [...new Set([...(n.tags || []), t])] })) }}><Tag size={16} /> Tag</button>
+      <select disabled={none} value="" title="Move to folder" onChange={e => { const v = e.target.value; each(n => patchNote(n.id, { notebookId: v === '-' ? null : v })) }}>
+        <option value="" disabled>Move to...</option><option value="-">No folder</option>{notebooks.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+      </select></>}
+    <button className="del" disabled={none} onClick={() => {
+      if (!inTrash) return each(n => trashNote(n.id))
+      if (confirm(`Delete ${chosen.length} note${chosen.length > 1 ? 's' : ''} forever? This cannot be undone.`)) each(n => deleteNote(n.id))
+    }}><Trash2 size={16} /> {inTrash ? 'Delete forever' : 'Delete'}</button>
+  </div>
+}
+const SelectBtn = ({ notes, setSel }) => notes.length > 0 && <button className="select-btn" onClick={() => setSel(new Set())}><CheckSquare size={17} /> Select</button>
+/* Card behaviour: a tap opens or ticks; a long press (or right click) starts selecting. */
+const cardProps = (n, sel, setSel, open) => ({
+  'aria-selected': sel ? sel.has(n.id) : undefined,
+  onClick: () => { if (!sel) return open(n.id); const s = new Set(sel); s.delete(n.id) || s.add(n.id); setSel(s) },
+  onContextMenu: e => { e.preventDefault(); if (!sel) setSel(new Set([n.id])) }
+})
+const Tick = ({ on }) => <i className={'tick' + (on ? ' on' : '')}>{on && <Check size={15} />}</i>
+
 /* Grid of cards (Library / Autumnal) */
-export function NoteGrid({ theme, notes, open, title, notebooks, toggle }) {
+export function NoteGrid({ theme, notes, open, title, notebooks, toggle, onNew, sel, setSel, inTrash }) {
   const nb = Object.fromEntries(notebooks.map(b => [b.id, b.name]))
   return (
     <div className="grid-wrap">
-      <div className="grid-head"><h2 className="grid-title">{title}</h2>{toggle}</div>
+      <div className="grid-head"><h2 className="grid-title">{title}</h2>{!inTrash && <button className="list-new" onClick={onNew}><Plus size={18} /> New Note</button>}<SelectBtn notes={notes} setSel={setSel} />{toggle}</div>
+      {sel && <SelectBar {...{ sel, setSel, notes, notebooks, inTrash }} />}
       {!notes.length && <div className="empty paper">Nothing here yet. Tap the new note button to begin.</div>}
       <div className="note-grid">
         {notes.map((n, i) => {
           const I = TYPE_ICON[n.type] || FileText
           return (
-            <div key={n.id} className="note-card paper-card" style={{ '--rot': theme === 'autumn' ? `${((i * 37) % 5) - 2}deg` : '0deg' }} onClick={() => open(n.id)}>
+            <div key={n.id} className={'note-card paper-card' + (sel?.has(n.id) ? ' picked-card' : '')} style={{ '--rot': theme === 'autumn' ? `${((i * 37) % 5) - 2}deg` : '0deg' }} {...cardProps(n, sel, setSel, open)}>
+              {sel && <Tick on={sel.has(n.id)} />}
               <CardDecor theme={theme} i={i} />
               <h3>{n.pinned ? <Star size={14} /> : null} {n.title || 'Untitled'}</h3>
               <p className="prev">{preview(n)}</p>
@@ -142,14 +175,16 @@ export function NoteGrid({ theme, notes, open, title, notebooks, toggle }) {
 }
 
 /* List column (Ocean / Cottage) */
-export function NoteList({ theme, notes, open, activeId, onNew, title, toggle }) {
+export function NoteList({ theme, notes, open, activeId, onNew, title, toggle, notebooks, sel, setSel, inTrash }) {
   return (
     <div className="note-list">
-      <div className="list-top"><button className="big-new" onClick={onNew}><Plus size={22} /> New Note</button>{toggle}</div>
+      <div className="list-top"><button className="big-new" onClick={onNew}><Plus size={22} /> New Note</button>{toggle}<SelectBtn notes={notes} setSel={setSel} /></div>
+      {sel && <SelectBar {...{ sel, setSel, notes, notebooks, inTrash }} />}
       {title && <div className="list-title">{title}</div>}
       {!notes.length && <p className="muted list-empty">Nothing here yet.</p>}
       {notes.map((n, i) => (
-        <div key={n.id} className={'list-card' + (n.id === activeId ? ' active' : '')} onClick={() => open(n.id)}>
+        <div key={n.id} className={'list-card' + (n.id === activeId ? ' active' : '') + (sel?.has(n.id) ? ' picked-card' : '')} {...cardProps(n, sel, setSel, open)}>
+          {sel && <Tick on={sel.has(n.id)} />}
           <div className="lc-body">
             <h3>{n.title || 'Untitled'} {n.pinned ? <Star size={16} className="star" /> : null}</h3>
             <p>{preview(n) || 'Empty note'}</p>

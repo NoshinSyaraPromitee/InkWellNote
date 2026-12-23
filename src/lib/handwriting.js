@@ -39,7 +39,7 @@ const box = s => {
 const median = a => { const b = [...a].sort((x, y) => x - y); return b[b.length >> 1] || 0 }
 
 export function splitLines(strokes) {
-  const items = strokes.filter(s => s.tool !== 'highlighter' && s.pts?.length).map(box)
+  const items = strokes.filter(s => s.tool !== 'highlighter' && s.tool !== 'shape' && s.pts?.length).map(box)
   if (!items.length) return []
   const H = Math.max(8, median(items.map(i => i.h)))           // typical letter height
   const big = items.filter(i => i.h >= H * .45).sort((a, b) => a.cy - b.cy)

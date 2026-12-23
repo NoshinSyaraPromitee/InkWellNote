@@ -27,7 +27,7 @@ const TYPES = ['doc', 'ink', 'canvas', 'kanban', 'table', 'pdf']
 const stroke = s => s && typeof s === 'object' ? {
   pts: arr(s.pts, 20000, p => Array.isArray(p) ? [num(p[0]), num(p[1]), num(p[2], .5)] : null),
   color: color(s.color), size: Math.min(80, Math.max(1, num(s.size, 4))),
-  tool: oneOf(s.tool, ['pen', 'highlighter'], 'pen'), pressure: bool(s.pressure)
+  tool: oneOf(s.tool, ['pen', 'highlighter', 'shape'], 'pen'), pressure: bool(s.pressure)
 } : null
 const strokes = v => arr(v, 5000, stroke)
 

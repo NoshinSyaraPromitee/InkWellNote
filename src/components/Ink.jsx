@@ -1,6 +1,6 @@
 import React, { useRef, useState, useCallback } from 'react'
-import { Pen, Highlighter, Eraser, Undo2, Redo2, Trash2, MousePointer2, WandSparkles } from 'lucide-react'
-import { strokePath, hitStroke } from '../lib/ink'
+import { Pen, Highlighter, Eraser, Undo2, Redo2, Trash2, MousePointer2, WandSparkles, Shapes, Slash, MoveUpRight, Square, Circle, Triangle } from 'lucide-react'
+import { strokePath, strokePathOnce, eraseInk, shapePoints } from '../lib/ink'
 
 export const COLORS = ['#1d1a16', '#2b4c9b', '#a5161b', '#2f7a3b', '#b8860b', '#7b3fa0']
 
@@ -15,13 +15,32 @@ export function useStrokeHistory(strokes, onChange) {
   return { commit, undo, redo }
 }
 
-export function InkToolbar({ tool, setTool, color, setColor, size, setSize, onUndo, onRedo, onClear, children, withSelect, withMagic }) {
-  return (
+const SHAPES = [['line', Slash, 'Line'], ['arrow', MoveUpRight, 'Arrow'], ['rect', Square, 'Rectangle'], ['ellipse', Circle, 'Circle'], ['triangle', Triangle, 'Triangle']]
+const KINDS = [['pen', 'Pen'], ['highlighter', 'Highlighter'], ['shape', 'Shapes'], ['text', 'Text']]
+/* Second row under the toolbar: what the eraser takes, or which shape to draw. */
+export function ToolOptions({ tool, eraser, setEraser, shape, setShape, withText }) {
+  if (tool === 'shape') return <div className="tool-row">{SHAPES.map(([k, I, label]) => <button key={k} className={'chip' + (shape === k ? ' on' : '')} onClick={() => setShape(k)}><I size={16} /> {label}</button>)}</div>
+  if (tool !== 'eraser') return null
+  const { kinds, whole, size } = eraser
+  return <div className="tool-row">
+    <b>Erase</b>
+    {KINDS.filter(k => withText || k[0] !== 'text').map(([k, label]) => <button key={k} className={'chip' + (kinds[k] ? ' on' : '')} aria-pressed={!!kinds[k]} onClick={() => setEraser({ kinds: { ...kinds, [k]: !kinds[k] } })}>{label}</button>)}
+    <span className="sep" />
+    <button className={'chip' + (whole ? ' on' : '')} onClick={() => setEraser({ whole: true })}>Whole stroke</button>
+    <button className={'chip' + (whole ? '' : ' on')} onClick={() => setEraser({ whole: false })}>Only where I rub</button>
+    <span className="sep" />
+    {[14, 28, 52].map((s, i) => <button key={s} className={'chip tip' + (size === s ? ' on' : '')} onClick={() => setEraser({ size: s })} title={['Small', 'Medium', 'Large'][i] + ' eraser'}><i style={{ width: 7 + i * 5, height: 7 + i * 5 }} /></button>)}
+  </div>
+}
+
+export function InkToolbar({ tool, setTool, color, setColor, size, setSize, onUndo, onRedo, onClear, children, withSelect, withMagic, ...rest }) {
+  return (<div className="tool-dock">
     <div className="ink-toolbar">
       {withSelect && <button className={tool === 'select' ? 'on' : ''} onClick={() => setTool('select')} title="Select / pan"><MousePointer2 size={18} /></button>}
       <button className={tool === 'pen' ? 'on' : ''} onClick={() => setTool('pen')} title="Pen"><Pen size={18} /></button>
       {withMagic && <button className={tool === 'write' ? 'on' : ''} onClick={() => setTool('write')} title="Magic pen: your handwriting becomes text"><WandSparkles size={18} /></button>}
       <button className={tool === 'highlighter' ? 'on' : ''} onClick={() => setTool('highlighter')} title="Highlighter"><Highlighter size={18} /></button>
+      <button className={tool === 'shape' ? 'on' : ''} onClick={() => setTool('shape')} title="Shapes"><Shapes size={18} /></button>
       <button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} title="Eraser"><Eraser size={18} /></button>
       <span className="sep" />
       {COLORS.map(c => <button key={c} className={'swatch' + (color === c ? ' on' : '')} style={{ background: c }} onClick={() => setColor(c)} />)}
@@ -34,15 +53,18 @@ export function InkToolbar({ tool, setTool, color, setColor, size, setSize, onUn
       <button onClick={onRedo} title="Redo"><Redo2 size={18} /></button>
       {onClear && <button onClick={onClear} title="Clear all"><Trash2 size={18} /></button>}
       {children}
-    </div>)
+    </div>
+    <ToolOptions tool={tool} {...rest} />
+  </div>)
 }
 
 /**
  * Drawing surface in logical coordinates (width x height). Pressure-aware, palm rejection.
  * transform(clientX, clientY) -> [x,y] can be overridden (used by infinite canvas).
  */
-export function InkLayer({ strokes, commit, tool, color, size, width, height, className, style, toPoint, gTransform, enabled = true, children }) {
-  const svgRef = useRef(null), liveRef = useRef(null), cur = useRef(null), erasing = useRef(null)
+export function InkLayer({ strokes, commit, tool, color, size, width, height, className, style, toPoint, gTransform, enabled = true, children, eraser, shape, onErase, onEraseEnd }) {
+  const svgRef = useRef(null), liveRef = useRef(null), cur = useRef(null), erasing = useRef(null), ring = useRef(null)
+  const [draft, setDraft] = useState(null)                                // what is left while rubbing; saved once, when the pen lifts
 
   const pt = e => {
     if (toPoint) return toPoint(e)
@@ -59,30 +81,45 @@ export function InkLayer({ strokes, commit, tool, color, size, width, height, cl
     if (!allowed(e)) return
     e.preventDefault(); e.stopPropagation()
     e.currentTarget.setPointerCapture(e.pointerId)
-    const eraser = tool === 'eraser' || e.button === 5 || (e.buttons & 32)
-    if (eraser) { erasing.current = strokes; eraseAt(e); return }
+    const rub = tool === 'eraser' || e.button === 5 || (e.buttons & 32)
+    if (rub) { erasing.current = { next: strokes, x: e.clientX, y: e.clientY }; onErase?.(null); rubTo(e); return }
     const [x, y] = pt(e)
     cur.current = { pts: [[x, y, e.pressure || 0.5]], color, size: tool === 'highlighter' ? size * 4 : size, tool, pressure: e.pointerType === 'pen' }
+    if (tool === 'shape') cur.current.from = [x, y]
     draw()
   }
-  const eraseAt = e => {
-    const [x, y] = pt(e)
-    const next = erasing.current.filter(s => !hitStroke(s, x, y, 8))
-    if (next.length !== erasing.current.length) { erasing.current = next; commit(next) }
+  const unit = e => { const a = pt(e), b = pt({ clientX: e.clientX + 10, clientY: e.clientY }); return (b[0] - a[0]) / 10 }     // page units per screen pixel
+  const showRing = e => {
+    const c = ring.current; if (!c) return
+    const [x, y] = pt(e), u = unit(e); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', eraser.size / 2 * u); c.setAttribute('stroke-width', 1.5 * u); c.style.opacity = 1
+  }
+  const rubTo = e => {                                                    // walks the whole way from the last point, so a fast rub leaves no gaps
+    const g = erasing.current, dx = e.clientX - g.x, dy = e.clientY - g.y, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (eraser.size / 3))), r = eraser.size / 2 * unit(e)
+    let next = g.next
+    for (let i = 1; i <= n; i++) { const p = { clientX: g.x + dx * i / n, clientY: g.y + dy * i / n }, [x, y] = pt(p); next = eraseInk(next, x, y, r, eraser); onErase?.(p) }
+    if (next !== g.next) setDraft(next)
+    erasing.current = { next, x: e.clientX, y: e.clientY }; showRing(e)
   }
   const move = e => {
-    if (erasing.current) { eraseAt(e); return }
+    if (erasing.current) { rubTo(e); return }
+    if (tool === 'eraser') showRing(e)
     if (!cur.current) return
     e.preventDefault()
+    if (cur.current.from) { cur.current.pts = shapePoints(shape, cur.current.from, pt(e)); draw(); return }
     const evs = e.nativeEvent.getCoalescedEvents ? e.nativeEvent.getCoalescedEvents() : [e.nativeEvent]
     for (const ev of evs) { const [x, y] = pt(ev); cur.current.pts.push([+x.toFixed(1), +y.toFixed(1), +(ev.pressure || 0.5).toFixed(2)]) }
     draw()
   }
   const up = () => {
-    if (erasing.current) { erasing.current = null; return }
+    if (erasing.current) {
+      const { next } = erasing.current; erasing.current = null; setDraft(null)
+      if (onEraseEnd) onEraseEnd(next); else if (next !== strokes) commit(next)
+      return
+    }
     if (!cur.current) return
-    const s = cur.current; cur.current = null
+    const { from, ...s } = cur.current; cur.current = null
     if (liveRef.current) liveRef.current.setAttribute('d', '')
+    if (from && s.pts.length < 2) return                                  // a tap, not a shape
     commit([...strokes, s])
   }
   const draw = () => {
@@ -97,20 +134,25 @@ export function InkLayer({ strokes, commit, tool, color, size, width, height, cl
     <svg ref={svgRef} className={'ink-layer ' + (className || '')} width={width} height={height}
       viewBox={toPoint ? undefined : `0 0 ${width} ${height}`}
       style={{ touchAction: penState.seen || tool === 'select' ? 'pan-x pan-y pinch-zoom' : 'none', ...style }}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => ring.current && (ring.current.style.opacity = 0)}>
       {children}
       <g transform={gTransform}>
-        {strokes.map((s, i) => <path key={i} d={strokePath(s)} fill={s.color} opacity={s.tool === 'highlighter' ? 0.35 : 1} />)}
+        {(draft || strokes).map((s, i) => <path key={i} d={strokePathOnce(s)} fill={s.color} opacity={s.tool === 'highlighter' ? 0.35 : 1} />)}
         <path ref={liveRef} />
+        {tool === 'eraser' && <circle ref={ring} className="eraser-ring" />}
       </g>
     </svg>)
 }
 
+const ERASER = { kinds: { pen: true, highlighter: true, shape: true, text: false }, whole: true, size: 28 }
 export function useInkTools(initial = 'pen') {
   const [tool, setTool] = useState(initial)
   const [color, setColor] = useState(COLORS[0])
   const [size, setSize] = useState(4)
-  return { tool, setTool, color, setColor, size, setSize }
+  const [eraser, setE] = useState(() => { try { return { ...ERASER, ...JSON.parse(localStorage.getItem('inkwell-eraser')) } } catch { return ERASER } })
+  const setEraser = p => setE(e => { const n = { ...e, ...p }; try { localStorage.setItem('inkwell-eraser', JSON.stringify(n)) } catch { /* private mode */ } return n })
+  const [shape, setShape] = useState('rect')
+  return { tool, setTool, color, setColor, size, setSize, eraser, setEraser, shape, setShape }
 }
 
 export function strokesToSvg(strokes) {

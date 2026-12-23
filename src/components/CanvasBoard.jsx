@@ -134,7 +134,7 @@ export default function CanvasBoard({ note, update }) {
   } })
   const items = board.items
   const byId = Object.fromEntries(items.map(i => [i.id, i]))
-  const drawing = ['pen', 'write', 'highlighter', 'eraser'].includes(t.tool)
+  const drawing = ['pen', 'write', 'highlighter', 'shape', 'eraser'].includes(t.tool)
   const gT = `translate(${view.x} ${view.y}) scale(${view.z})`
 
   return (
@@ -189,7 +189,7 @@ export default function CanvasBoard({ note, update }) {
             </div>)
           })}
         </div>
-        <InkLayer strokes={board.strokes} commit={s => { const add = t.tool === 'write' && s.length > board.strokes.length; h.commit(s); if (add) queue(s[s.length - 1]) }} tool={t.tool === 'write' ? 'pen' : t.tool} color={t.color} size={t.size}
+        <InkLayer strokes={board.strokes} commit={s => { const add = t.tool === 'write' && s.length > board.strokes.length; h.commit(s); if (add) queue(s[s.length - 1]) }} tool={t.tool === 'write' ? 'pen' : t.tool} color={t.color} size={t.size} eraser={t.eraser} shape={t.shape}
           className="board-ink" toPoint={e => toWorld(e.clientX, e.clientY)} gTransform={gT} width="100%" height="100%"
           style={{ pointerEvents: drawing ? 'auto' : 'none', touchAction: 'none' }} enabled={drawing} />
       </div>

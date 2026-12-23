@@ -55,13 +55,38 @@ export const flush = () => Promise.allSettled([...pending])
 /* ---------------- vault lifecycle ---------------- */
 export async function vaultExists() { return !!(await idb.meta.get('vault')) }
 
+/* Recovery key: a second, random key to the same vault (100 bits), so a forgotten passphrase can be reset.
+   Only its encrypted form is stored; the key itself is shown once. */
+const ABC = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'                              // no I, L, O or U, so it can be copied by hand
+const cleanCode = c => c.toUpperCase().replace(/[IL]/g, '1').replace(/O/g, '0').replace(/[^0-9A-Z]/g, '')
+async function newRecovery(dek) {
+  const raw = Array.from(rand(20), b => ABC[b & 31]).join(''), salt = rand(16)
+  return { code: raw.match(/.{5}/g).join('-'), recovery: { salt, iter: ITER, wrapped: await wrapKey(dek, await kdf(raw, salt)) } }
+}
+export const hasRecovery = async () => !!(await idb.meta.get('vault'))?.recovery
+export async function createRecovery(pass) {                               // replaces the old recovery key, if any
+  const m = await idb.meta.get('vault'); let dek
+  try { dek = await unwrapKey(m.wrapped, await kdf(pass, m.salt, m.iter), true) } catch { throw new Error('WRONG_PASSPHRASE') }
+  const { code, recovery } = await newRecovery(dek)
+  await idb.meta.put({ ...m, recovery }); return code
+}
+export async function resetPassphrase(code, newPass) {
+  const m = await idb.meta.get('vault'), r = m.recovery; let dek
+  try { dek = await unwrapKey(r.wrapped, await kdf(cleanCode(code), r.salt, r.iter), true) } catch { throw new Error('WRONG_CODE') }
+  const salt = rand(16)
+  await idb.meta.put({ ...m, salt, iter: ITER, wrapped: await wrapKey(dek, await kdf(newPass, salt)) })
+  await unlock(newPass)
+}
+
 export async function createVault(pass) {
   const salt = rand(16), kek = await kdf(pass, salt), dek = await newDataKey()
   const wrapped = await wrapKey(dek, kek)
   key = await unwrapKey(wrapped, kek)
-  await idb.meta.put({ k: 'vault', v: 1, salt, iter: ITER, wrapped, created: Date.now() })
+  const { code, recovery } = await newRecovery(dek)
+  await idb.meta.put({ k: 'vault', v: 1, salt, iter: ITER, wrapped, recovery, created: Date.now() })
   await migratePlain()
   await loadAll()
+  return code
 }
 
 export async function unlock(pass) {

@@ -1,11 +1,11 @@
 import InstallButton from './InstallButton'
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { X, Zap, ListChecks, ShieldCheck } from 'lucide-react'
-import { changePassphrase, eraseEverything } from '../lib/db'
+import { changePassphrase, createRecovery, hasRecovery, eraseEverything } from '../lib/db'
 import { exportBackup, importBackup } from '../lib/backup'
 import { loader } from '../lib/loader'
 import { THEMES } from '../lib/themes'
-import { strength } from './LockGate'
+import { strength, RecoveryKey } from './LockGate'
 import { posterUrl } from './Decor'
 
 export function QuickCapture({ onSave, onClose, initialChecklist }) {
@@ -51,6 +51,8 @@ export function SettingsView({ settings, setSettings, lockNow }) {
   const [msg, setMsg] = useState('')
   const [pendingFile, setPendingFile] = useState(null)
   const [eraseText, setEraseText] = useState('')
+  const [recovery, setRecovery] = useState(null), [recCode, setRecCode] = useState('')
+  useEffect(() => { hasRecovery().then(setRecovery, () => {}) }, [])
   const set = patch => setSettings({ ...settings, ...patch })
   const needStrong = p => { if (p.length < 8 || strength(p) < 2) throw new Error('Use a stronger password (8+ characters, a few words works well).') }
 
@@ -105,6 +107,12 @@ export function SettingsView({ settings, setSettings, lockNow }) {
         try { await loader.run('Re-sealing the vault', () => changePassphrase(a, b)) } catch (x) { throw new Error(x.message === 'WRONG_PASSPHRASE' ? 'Current passphrase is wrong.' : x.message) }
         return 'Passphrase changed.'
       }} />
+      <h4>Recovery key</h4>
+      <p className="muted">{recovery ? 'You have a recovery key. Creating a new one makes the old one stop working.' : 'You have no recovery key yet. Without one, a forgotten passphrase cannot be reset.'} Use it on the lock screen under "Forgot it?".</p>
+      {recCode ? <><RecoveryKey code={recCode} /><p className="muted">Save it now: it is shown only once.</p></>
+        : <PassForm fields={['Current passphrase']} label={recovery ? 'Create a new key' : 'Create recovery key'} submit={async ([a]) => {
+          try { setRecCode(await loader.run('Cutting your key', () => createRecovery(a))); setRecovery(true) } catch (x) { throw new Error(x.message === 'WRONG_PASSPHRASE' ? 'Current passphrase is wrong.' : x.message) }
+        }} />}
 
       <h3>Backup &amp; move notes</h3>
       <p className="muted">Backups are encrypted with their own password, so they're safe to keep on Google Drive or a USB stick. Import them here or on another device.</p>

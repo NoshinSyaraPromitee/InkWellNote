@@ -19,7 +19,7 @@ export async function ocrImage(src) {
 /** Handwriting -> text: the browser's own recogniser when it has one (ChromeOS), else TrOCR (a handwriting
     model, downloaded once), else Tesseract as a last resort (e.g. offline before the model was downloaded). */
 export async function recognizeStrokes(strokes, onProgress) {
-  const ink = strokes.filter(s => s.tool !== 'highlighter')
+  const ink = strokes.filter(s => s.tool !== 'highlighter' && s.tool !== 'shape')
   if (!ink.length) return ''
   if (navigator.createHandwritingRecognizer) {
     try {

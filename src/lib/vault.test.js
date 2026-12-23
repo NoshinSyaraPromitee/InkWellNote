@@ -30,6 +30,24 @@ describe('encrypted vault', () => {
   }, 30000)
 })
 
+describe('recovery key', () => {
+  it('resets a forgotten passphrase and keeps every note', async () => {
+    const { db } = await freshVault('correct horse battery staple')
+    const n = await db.createNote('doc', { title: 'Kept', body: 'still here' }); await db.flush()
+    await expect(db.createRecovery('wrong passphrase')).rejects.toThrow('WRONG_PASSPHRASE')
+    const code = await db.createRecovery('correct horse battery staple')
+    await db.changePassphrase('correct horse battery staple', 'a second passphrase here')   // the key outlives a passphrase change
+    db.lock()
+    await expect(db.resetPassphrase('00000-00000-00000-00000', 'my new passphrase')).rejects.toThrow('WRONG_CODE')
+    await db.resetPassphrase(code.toLowerCase().replace(/-/g, ' '), 'my new passphrase')
+    expect(db.getNote(n.id).body).toBe('still here')
+    db.lock()
+    await expect(db.unlock('a second passphrase here')).rejects.toThrow('WRONG_PASSPHRASE')
+    await db.unlock('my new passphrase')
+    expect(db.getNote(n.id).title).toBe('Kept')
+  }, 60000)
+})
+
 describe('one page for text, ink and boxes', () => {
   const line = { pts: [[10, 20, .5], [90, 60, .5]], color: '#1d1a16', size: 3, tool: 'pen', pressure: true }
   it('keeps drawings and text boxes on a document after locking', async () => {
@@ -80,5 +98,23 @@ describe('handwriting line splitting', () => {
     expect(lines.length).toBe(3)
     expect(lines.map(l => l.length)).toEqual([1, 3, 2])        // line 2 = two words + the dot
     expect(lines[1]).toContain(strokes[3])
+  })
+})
+
+describe('eraser', () => {
+  const line = { pts: [[0, 0, .5], [100, 0, .5]], color: '#1d1a16', size: 2, tool: 'pen' }, kinds = { pen: true }
+  it('cuts a gap where it rubs, takes whole strokes when asked, and leaves other kinds alone', async () => {
+    const { eraseInk } = await import('./ink.js')
+    const parts = eraseInk([line], 50, 0, 10, { kinds, whole: false })
+    expect(parts.map(s => [s.pts[0][0], s.pts.at(-1)[0]])).toEqual([[0, 39.5], [60.5, 100]])
+    expect(eraseInk([line], 50, 0, 10, { kinds, whole: true })).toEqual([])
+    const keep = [{ ...line, tool: 'shape' }]
+    expect(eraseInk(keep, 50, 0, 10, { kinds, whole: true })).toBe(keep)
+  })
+  it('removes words with their formatting and keeps the other lines in place', async () => {
+    const { cutText } = await import('./textEraser.js')
+    expect(cutText('one **two** three', [[6, 9]])).toBe('one three')
+    expect(cutText('**a b** and **c**', [[2, 3], [4, 5]])).toBe('and **c**')
+    expect(cutText('# Title\n- item\nend', [[2, 7], [10, 14]])).toBe('\n\nend')
   })
 })

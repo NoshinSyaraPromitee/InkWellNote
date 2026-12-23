@@ -115,6 +115,9 @@ function Main({ settings, setSettings, lockNow, entry }) {
   const theme = settings.theme
   const split = THEMES[theme].split
   const homeView = settings.homeView === 'list' ? 'list' : 'gallery'
+  const [sel, setSelIds] = useState(null)                                 // ids ticked in the list, null = not selecting
+  const setSel = s => { if (s && view === 'note') closeNote(); setSelIds(s) }
+  useEffect(() => setSelIds(null), [filter, homeView, theme])
 
   useEffect(() => { penState.seen = !!settings.penOnly }, [settings.penOnly])
 
@@ -210,15 +213,16 @@ function Main({ settings, setSettings, lockNow, entry }) {
     : filter.kind === 'trash' ? nav.trash[0] : nav.all[0]
   const toggle = <ViewToggle value={homeView} onChange={v => setSettings({ ...settings, homeView: v })} />
 
+  const picking = { sel, setSel, notebooks, inTrash: filter.kind === 'trash', onNew: () => setPicker(true) }
   const listView = split
     ? <div className={'split' + (view === 'note' && noteId ? ' has-note' : '')}>
-        <NoteList theme={theme} notes={filtered} open={open} activeId={view === 'note' ? noteId : null} onNew={() => setPicker(true)} title={filter.kind === 'all' ? '' : gridTitle} toggle={toggle} />
+        <NoteList theme={theme} notes={filtered} open={open} activeId={view === 'note' ? noteId : null} title={filter.kind === 'all' ? '' : gridTitle} toggle={toggle} {...picking} />
         <div className="detail">
           {view === 'note' && noteId ? <NoteView key={noteId} id={noteId} notes={notes} notebooks={notebooks} theme={theme} open={open} openTitle={openTitle} close={closeNote} />
             : <EmptyState theme={theme} onNew={() => setPicker(true)} />}
         </div>
       </div>
-    : <NoteGrid theme={theme} notes={filtered} open={open} title={gridTitle} notebooks={notebooks} toggle={toggle} />
+    : <NoteGrid theme={theme} notes={filtered} open={open} title={gridTitle} toggle={toggle} {...picking} />
   const galleryView = (
     <GalleryBoundary fallback={listView}>
       <Suspense fallback={<div className="gallery-wait">Opening the library...</div>}>
