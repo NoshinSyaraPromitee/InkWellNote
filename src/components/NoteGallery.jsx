@@ -105,7 +105,7 @@ function doorCanvas(theme, P, redraw) {
   const x = c.getContext('2d'); x.fillStyle = '#1b1613'; x.fillRect(0, 0, TW, TH)
   const im = new Image()
   im.onload = () => {
-    const s = Math.max(TW / im.width, TH / im.height), w = im.width * s, h = im.height * s, fx = { cottage: .66, autumn: .74, ocean: .78, library: .5 }[theme]
+    const s = Math.max(TW / im.width, TH / im.height), w = im.width * s, h = im.height * s, fx = { cottage: .66, autumn: .74, ocean: .78, library: .5, girl: .08 }[theme]
     x.drawImage(im, (TW - w) * fx, (TH - h) / 2, w, h)
     const g = x.createLinearGradient(0, TH * .7, 0, TH); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.72)'); x.fillStyle = g; x.fillRect(0, 0, TW, TH)
     x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '500 15px "DM Mono"'; x.fillText('STEP INTO', TW / 2, TH - 84); x.font = 'italic 400 46px Newsreader'; x.fillText(THEMES[theme].name, TW / 2, TH - 38); redraw()
@@ -155,7 +155,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
   const night = mode === 'dark', room = theme + (night ? '-dark' : '')
   const shown = notes.slice(0, MAX)
   const key = shown.map(n => n.id + ':' + n.updated).join('|')
-  const P = GALLERY[night && (theme === 'ocean' || theme === 'cottage') ? theme + 'Dark' : theme]
+  const P = GALLERY[(night && GALLERY[theme + 'Dark'] && theme + 'Dark') || theme]
   // the ring holds every note once, then doorways to the other worlds, and repeats if there is room
   const doors = Object.keys(THEMES).filter(t => t !== theme)
   const list = useMemo(() => [...(shown.length ? shown : [null]), ...doors.map(d => ({ door: d }))], [key, theme]) // eslint-disable-line

@@ -320,3 +320,4 @@ html.privacy-blur .frame{filter:blur(24px)}
 .mode-dark.theme-ocean .list-card:hover{background:rgba(32,50,80,.9)}
 .g-rbtn.on{background:#fff!important;color:#1b1b1f!important}
 @media (min-width:601px) and (max-width:900px){.app-header .brand{flex:none;width:auto;padding:0 6px!important;font-size:20px!important}.app-header .new-btn{flex:none}}
+@media (max-width:600px){.grid-head{gap:8px}.grid-head .grid-title{flex:1 1 100%}.theme-girl .grid-wrap{padding:12px 20px 110px!important}.theme-girl .app-header{height:auto}.theme-girl .app-header>.g-heart{display:none}.theme-girl .note-view{padding:8px 14px 110px!important}}

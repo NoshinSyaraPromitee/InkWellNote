@@ -9,7 +9,8 @@ export const THEMES = {
   library: { name: 'Grand Library', split: false, ...LABELS },
   autumn: { name: 'Autumnal', split: false, ...LABELS },
   ocean: { name: 'Ocean', split: true, tagline: 'Your notes, your thoughts', ...LABELS },
-  cottage: { name: 'Cottage Forest', split: true, tagline: 'Your notes, your world', ...LABELS }
+  cottage: { name: 'Cottage Forest', split: true, tagline: 'Your notes, your world', ...LABELS },
+  girl: { name: "I'm Just a Girl", split: false, ...LABELS }
 }
 
 export const migrateTheme = t => (t === 'flora' ? 'cottage' : THEMES[t] ? t : 'library')
@@ -27,6 +28,8 @@ export const GALLERY = {
   autumn: { wall: '#4a2f1d', wallHi: '#5a3a24', floor: '#3a2416', frame: '#8a5a2b', glow: '255,170,90', ui: '#fff2e2', paper: '#fbf2df', ink: '#2f2116', accent: '#c4552f', head: 'Nunito', body: 'Kalam', bodySize: 28 },
   ocean: { wall: '#d9e5f2', wallHi: '#e8f0f8', floor: '#c9d8ea', frame: '#ffffff', glow: '255,255,255', ui: '#1f3556', paper: '#ffffff', ink: '#1f3556', accent: '#2d4f7c', head: 'Lora', body: 'Source Sans 3', bodySize: 26, light: true },
   cottage: { wall: '#e6e1cb', wallHi: '#f1ecd9', floor: '#d6d0b6', frame: '#7a5a3a', glow: '255,236,180', ui: '#2f3b28', paper: '#fffdf6', ink: '#2f3b28', accent: '#4a7044', head: 'Fraunces', body: 'Quicksand', bodySize: 26, light: true },
+  girl: { wall: '#f6cbd6', wallHi: '#fbdde4', floor: '#f0b9c7', frame: '#e0a08a', glow: '255,214,220', ui: '#5b2438', paper: '#fff4f5', ink: '#5b2438', accent: '#d9557f', head: 'DM Serif Display', body: 'Caveat', bodySize: 34, light: true },
+  girlDark: { wall: '#3a1a30', wallHi: '#4a233c', floor: '#2a1222', frame: '#e0a08a', glow: '255,180,205', ui: '#ffe6ee', paper: '#fbe3e9', ink: '#5b2438', accent: '#d9557f', head: 'DM Serif Display', body: 'Caveat', bodySize: 34 },
   oceanDark: { wall: '#16243b', wallHi: '#1c2d48', floor: '#111c2e', frame: '#c9d6e8', glow: '170,200,255', ui: '#e3edf9', paper: '#f4f8fd', ink: '#1f3556', accent: '#5d8fd0', head: 'Lora', body: 'Source Sans 3', bodySize: 26 },
   cottageDark: { wall: '#1f271b', wallHi: '#283222', floor: '#182014', frame: '#9a7a52', glow: '255,214,150', ui: '#eef1e4', paper: '#fbf8ef', ink: '#2f3b28', accent: '#7aa36a', head: 'Fraunces', body: 'Quicksand', bodySize: 26 }
 }

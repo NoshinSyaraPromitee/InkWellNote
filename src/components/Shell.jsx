@@ -5,7 +5,7 @@ import { BookOpen, Library, Tags, Star, Clock, ListChecks, CalendarDays, Waypoin
 import { addNotebook, updateNotebook, deleteNotebook, patchNote, trashNote, restoreNote, deleteNote } from '../lib/db'
 import { THEMES, tagColor } from '../lib/themes'
 import { TEMPLATES } from '../lib/templates'
-import { Stars, Pines, CardDecor, SidebarDecor, Thumb, EmptyBook } from './Decor'
+import { Stars, Pines, Gingham, Bow, CardDecor, SidebarDecor, Thumb, EmptyBook } from './Decor'
 import { noteText } from '../lib/text'
 import InstallButton from './InstallButton'
 
@@ -26,9 +26,10 @@ export function Header({ theme, onNew, q, setQ, onMenu, onSearch, mode, setMode,
     <header className="app-header">
       {theme === 'library' && <Stars />}
       {theme === 'autumn' && <Pines />}
+      {theme === 'girl' && <Gingham />}
       <button className="menu-btn" onClick={onMenu} aria-label="Menu"><Menu /></button>
       {!T.split && <h1 className="brand">{T.title[0]}<br /><span>{T.title[1]}</span></h1>}
-      {!T.split && <button className="new-btn" onClick={onNew}>{theme === 'library' ? <Feather size={20} /> : <Plus size={20} />}<span>{T.newLabel}</span></button>}
+      {!T.split && <button className="new-btn" onClick={onNew}>{theme === 'library' ? <Feather size={20} /> : theme === 'girl' ? <Bow size={24} /> : <Plus size={20} />}<span>{T.newLabel}</span></button>}
       {T.split && <label className="search wide"><Search size={20} /><input placeholder="Search notes..." value={q} maxLength={200} onChange={e => setQ(e.target.value)} onFocus={onSearch} /></label>}
       <span className="grow" />
       {!T.split && <label className="search">

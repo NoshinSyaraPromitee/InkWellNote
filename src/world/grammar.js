@@ -8,7 +8,7 @@ import { material } from './material'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 const prism = () => { const s = new THREE.Shape([new THREE.Vector2(-.5, -.5), new THREE.Vector2(.5, -.5), new THREE.Vector2(0, .5)]); return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -.5) }
-const SHAPE = {
+export const SHAPE = {
   box: () => new THREE.BoxGeometry(1, 1, 1), cyl: () => new THREE.CylinderGeometry(.5, .5, 1, 20), cone: () => new THREE.ConeGeometry(.5, 1, 20), taper: () => new THREE.CylinderGeometry(.46, .5, 1, 28),
   ball: () => new THREE.SphereGeometry(.5, 20, 14), rock: () => { const b = new THREE.IcosahedronGeometry(.5, 5); b.deleteAttribute('uv'); b.deleteAttribute('normal'); const g = mergeVertices(b), p = g.attributes.position, v = V(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + .15 * Math.sin(v.x * 9 + v.y * 5) * Math.cos(v.z * 8 - v.y * 4) + .07 * Math.sin(v.y * 15 + v.z * 13) - .12 * Math.abs(Math.sin(v.x * 7 - v.z * 6 + v.y * 3)); p.setXYZ(i, v.x * k, v.y * k, v.z * k) } g.computeVertexNormals(); return g },
   prism, paper: () => { const g = new THREE.SphereGeometry(.5, 24, 32), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i), k = 1 + .035 * Math.cos(y * 95); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k) } g.computeVertexNormals(); return g },

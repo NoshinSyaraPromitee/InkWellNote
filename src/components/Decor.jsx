@@ -55,6 +55,29 @@ export function Owl({ size = 56, style }) {
     </svg>)
 }
 
+/* ---------- I'm Just a Girl: stickers with a white cut-out edge ---------- */
+const cut = { stroke: '#fff', strokeWidth: 9, strokeLinejoin: 'round', strokeLinecap: 'round', paintOrder: 'stroke' }
+const Sticker = ({ size, style, children, vb = '0 0 100 100' }) => <svg width={size} height={size} viewBox={vb} className="sticker girl-sticker" style={style} aria-hidden>{children}</svg>
+const LOOP = 'M50 40 C38 22 14 8 8 20 C2 34 6 54 14 58 C26 62 42 52 50 44Z', TAIL = 'M48 44 C42 60 34 74 26 88 L38 82 L44 94 C50 76 52 60 52 46Z', HEART = 'M50 88 C28 70 8 54 10 34 C12 16 36 12 50 32 C64 12 88 16 90 34 C92 54 72 70 50 88Z'
+export function Bow({ size = 44, style, plain }) {
+  const both = (d, p) => <><path d={d} {...p} /><path d={d} {...p} transform="matrix(-1 0 0 1 100 0)" /></>
+  return <Sticker size={size} style={style}>
+    {!plain && both(TAIL, cut)}{!plain && both(LOOP, cut)}
+    {both(TAIL, { fill: '#ee86a6' })}{both(LOOP, { fill: '#f7a9bf' })}
+    {both('M48 41 C36 34 20 26 12 27 C20 32 34 38 46 43Z', { fill: '#fcd6e0' })}{both('M46 45 C34 48 22 50 14 52 C24 54 38 52 48 46Z', { fill: '#dd668d', opacity: .65 })}{both('M47 50 C42 62 37 72 33 82', { stroke: '#d65f86', strokeWidth: 1.8, fill: 'none', opacity: .7 })}
+    <rect x="42" y="34" width="16" height="16" rx="6" fill="#ee86a6" /><rect x="44" y="36" width="8" height="5" rx="2.5" fill="#fcd6e0" />
+  </Sticker>
+}
+export const HeartSticker = p => <Sticker size={40} {...p}><path d={HEART} {...cut} /><path d={HEART} fill="#f08fae" /><path d="M24 36 C24 26 34 24 40 30" stroke="#fff" strokeWidth="5" strokeLinecap="round" fill="none" opacity=".8" /></Sticker>
+export function TulipSticker(p) {
+  const cup = 'M34 22 C36 14 42 18 44 10 C50 4 52 12 56 16 C62 8 68 14 67 24 C68 40 60 48 50 48 C40 48 32 40 34 22Z', stem = 'M50 48 C51 64 50 78 49 94', leaf = 'M50 84 C34 76 28 62 26 50 C40 56 48 68 50 84Z M50 80 C62 72 70 62 73 52 C60 56 52 66 50 80Z'
+  return <Sticker size={48} {...p}><path d={cup} {...cut} /><path d={stem} {...cut} fill="none" strokeWidth="13" /><path d={leaf} {...cut} /><path d={stem} stroke="#84aa62" strokeWidth="4" fill="none" /><path d={leaf} fill="#9bc077" /><path d={cup} fill="#f59ab4" /><path d="M44 12 C38 24 40 40 50 47 C60 40 62 26 55 16" fill="#fbc3d1" /></Sticker>
+}
+export function CupSticker(p) {
+  return <Sticker size={50} {...p}><path d="M26 30 L34 92 H66 L74 30Z M22 20 H78 V30 H22Z M58 20 L66 4" {...cut} /><path d="M58 24 L66 4" stroke="#d9557f" strokeWidth="5" strokeLinecap="round" /><path d="M26 30 L34 92 H66 L74 30Z" fill="#f7a9bf" /><path d="M28 44 L34 92 H66 L72 44 Q60 50 50 44 T28 44Z" fill="#ee7f9f" /><rect x="22" y="20" width="56" height="10" rx="5" fill="#fde1e8" /><path d="M50 78 C44 73 40 69 41 64 C42 60 47 60 50 64 C53 60 58 60 59 64 C60 69 56 73 50 78Z" fill="#fff" /></Sticker>
+}
+export const Gingham = () => <><i className="gingham" aria-hidden />{[[31, 16, 15, -14], [38, 56, 10, 10], [47, 22, 11, 18], [54, 60, 14, -10]].map(([x, y, s, r], i) => <svg key={i} className="g-heart" viewBox="0 0 100 100" width={s} height={s} style={{ left: x + '%', top: y + '%', rotate: r + 'deg', animationDelay: -i * 1.3 + 's' }} aria-hidden><path d={HEART} fill={i % 2 ? 'none' : '#e87098'} stroke="#e87098" strokeWidth="9" /></svg>)}</>
+
 export function WaxSeal() {
   return (
     <svg className="wax-seal" width="90" height="56" viewBox="0 0 90 56" aria-hidden>
@@ -154,9 +177,15 @@ export function PaperDecor({ theme }) {
     <Owl style={{ position: 'absolute', right: -16, bottom: -18 }} />
     <Acorn style={{ position: 'absolute', left: -14, bottom: -12 }} />
   </>
+  if (theme === 'girl') return <>
+    <Bow size={104} style={{ position: 'absolute', left: '50%', top: -44, marginLeft: -52, zIndex: 3 }} />
+    <TulipSticker size={86} style={{ position: 'absolute', right: -20, bottom: -22, rotate: '14deg' }} />
+    <HeartSticker size={46} style={{ position: 'absolute', left: -16, bottom: 44, rotate: '-16deg' }} />
+  </>
   return null
 }
 
+const GIRLY = [Bow, HeartSticker, TulipSticker, CupSticker]
 const STICKERS = [Owl, Acorn, Owl]
 export function CardDecor({ theme, i }) {
   if (theme === 'autumn') {
@@ -168,6 +197,7 @@ export function CardDecor({ theme, i }) {
       {i % 2 === 0 && <S size={40} style={{ position: 'absolute', left: -12, bottom: -12 }} />}
     </>
   }
+  if (theme === 'girl') { const S = GIRLY[i % 4]; return <><i className="washi" /><S size={i % 4 === 1 ? 44 : 58} style={{ position: 'absolute', right: -14, top: -20, rotate: (i * 37) % 30 - 12 + 'deg' }} /></> }
   return <Constellation style={{ position: 'absolute', right: 8, bottom: 6, opacity: .6 }} />
 }
 

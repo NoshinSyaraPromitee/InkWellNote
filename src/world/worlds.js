@@ -1,10 +1,11 @@
-/* The four places. Each build is a generator: it yields between heavy steps so the page stays responsive. */
+/* The places. Each build is a generator: it yields between heavy steps so the page stays responsive. */
 import * as THREE from 'three'
 import { base, ground } from './base'
 import { material } from './material'
 import { water } from './water'
 import { Kit, cottage, pavilion, lighthouse, bookWall } from './grammar'
 import { tree, grass, scatter, conifers, falling, motes } from './plants'
+import { girlWorld } from './girl'
 import { fbm, mix, step2, rng, clamp } from './textures'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
@@ -195,9 +196,10 @@ function* libraryWorld(E, night) {
   return w.finish()
 }
 
-const BUILD = { library: libraryWorld, autumn: autumnWorld, ocean: oceanWorld, cottage: cottageWorld }
+const BUILD = { library: libraryWorld, autumn: autumnWorld, ocean: oceanWorld, cottage: cottageWorld, girl: girlWorld }
 /** Builds a world a slice at a time. */
 export async function buildWorld(engine, theme, night, alive = () => true) {
+  if (theme === 'girl') await document.fonts.load('600 62px Caveat').catch(() => {})      // its notes are handwritten
   const g = BUILD[theme](engine, night)
   for (;;) { const s = g.next(); if (s.done) return s.value; await new Promise(r => setTimeout(r)); if (!alive()) return null }
 }

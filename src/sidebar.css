@@ -52,6 +52,17 @@
   --side-active:linear-gradient(100deg,#fffaf0,#fbe3e6);--side-on:#2f4a2a;--side-on-icon:#c25f7d;--side-badge:rgba(194,95,125,.16);--side-glow:0 6px 18px rgba(12,28,14,.35)}
 .theme-cottage .sidebar .settings-btn{margin:8px 0 6px 4px;border-radius:6px;padding-right:32px;color:#fff6e6;background:linear-gradient(#a57c52,#8a6340)}.theme-cottage .sidebar .settings-btn svg{color:#fff6e6}
 
+/* I'm Just a Girl: blush satin with a stitched edge, the open page is a glossy pink pill with a heart */
+.theme-girl .sidebar{--side-fg:#7a2646;--side-icon:#d9557f;--side-edge:rgba(217,85,127,.38);--side-hover:rgba(255,255,255,.6);--side-radius:99px;--side-spot:4% 60%;
+  --side-bg:linear-gradient(100deg,rgba(255,255,255,.5),transparent 22%,rgba(255,255,255,.38) 46%,transparent 70%),linear-gradient(172deg,#fde4ea,#fbcbd8 50%,#f6b0c4);box-shadow:inset -1px 0 0 var(--side-edge);
+  --side-tint:linear-gradient(rgba(251,203,216,.2),rgba(248,184,202,.5));
+  --side-active:linear-gradient(#f28dad,#d9557f);--side-on:#fff;--side-badge:rgba(255,255,255,.3);--side-glow:0 6px 16px rgba(207,70,116,.4),inset 0 2px 1px rgba(255,255,255,.55)}
+.theme-girl .sidebar::after{content:"";position:absolute;inset:18px 6px 8px;border:1.5px dashed rgba(217,85,127,.45);border-radius:20px;pointer-events:none}
+.theme-girl .sidebar-inner{padding:30px 16px 18px}
+.theme-girl .sidebar .settings-btn:not(.on){background:rgba(255,255,255,.72)}
+.mode-dark.theme-girl .sidebar{--side-fg:#ffdce7;--side-icon:#ff9fbd;--side-hover:rgba(255,255,255,.13);--side-bg:linear-gradient(100deg,rgba(255,255,255,.08),transparent 22%,rgba(255,255,255,.06) 46%,transparent 70%),linear-gradient(172deg,#6a2f50,#4c1f3a 50%,#36142a);--side-tint:linear-gradient(rgba(76,31,58,.3),rgba(54,20,42,.55))}
+.mode-dark.theme-girl .sidebar::before{display:none}.mode-dark.theme-girl .sidebar .settings-btn:not(.on){background:rgba(0,0,0,.3)}
+
 /* dark mode: the same materials after sunset */
 .mode-dark .sidebar::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(5,8,16,.42);pointer-events:none}
 .mode-dark .sidebar .nav-item.on{filter:brightness(.88)}

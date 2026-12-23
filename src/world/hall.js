@@ -7,6 +7,8 @@ import { water } from './water'
 import { Kit, bookWall } from './grammar'
 import { tree, grass, scatter, falling, motes } from './plants'
 import { rng } from './textures'
+import { wallpaper } from './props'
+import { balloons, satin, PINKS } from './girl'
 
 export const PRINT = { w: 1.36, h: 1.85, y: 1.95 }
 const TAU = Math.PI * 2
@@ -15,7 +17,8 @@ const LOOK = {
   library: { wall: { tex: 'plaster', color: 0x6d8374 }, low: 'timber', beam: 'timber', col: 'timber', floor: 'floor', lamp: 0xffb868, sun: 0xffcf98, court: 'stone', top: 0x86a9cc, hor: 0xf3cf9c, fog: 0x4a3a2c },
   autumn: { wall: { tex: 'wood', color: 0xd8b48c }, low: 'timber', beam: 'timber', col: 'red', floor: 'floor', lamp: 0xffa050, sun: 0xffb46a, court: 'litter', top: 0x6d97c2, hor: 0xffce96, fog: 0xa07a56 },
   ocean: { wall: { tex: 'grey', color: 0xe9f1f4 }, low: 'white', beam: 'grey', col: 'white', floor: 'grey', lamp: 0xffe2b8, sun: 0xfff0d8, court: 'sand', top: 0x2a78c4, hor: 0xbfe0ee, fog: 0x9cc4d6 },
-  cottage: { wall: { tex: 'plaster', color: 0xf6eedb }, low: 'stone', beam: 'timber', col: 'white', floor: 'wood', lamp: 0xffcf90, sun: 0xffdcb0, court: 'moss', top: 0x4a8bcb, hor: 0xf4dcc4, fog: 0xc0b8a8 }
+  cottage: { wall: { tex: 'plaster', color: 0xf6eedb }, low: 'stone', beam: 'timber', col: 'white', floor: 'wood', lamp: 0xffcf90, sun: 0xffdcb0, court: 'moss', top: 0x4a8bcb, hor: 0xf4dcc4, fog: 0xc0b8a8 },
+  girl: { wall: {}, low: 'white', beam: 'white', col: 'white', floor: 'white', tone: 0xf3b4c6, lamp: 0xffc4b4, sun: 0xffdcd0, court: 'moss', top: 0xe58fb4, hor: 0xffd3d6, fog: 0xe2b0bd }
 }
 
 /** Fish circling in the air above the pool. */
@@ -49,44 +52,47 @@ const aquarium = (U, night) => new THREE.ShaderMaterial({
 })
 
 export function* buildHall(E, theme, night, N) {
-  const { U } = E, L = LOOK[theme], R = N / 2, RI = R - 4.6, H = 4.7, STEP = TAU / N, r = rng(17), light = theme === 'ocean' || theme === 'cottage'
+  const { U } = E, L = LOOK[theme], R = N / 2, RI = R - 4.6, H = 4.7, STEP = TAU / N, r = rng(17), light = theme === 'ocean' || theme === 'cottage' || theme === 'girl', girl = theme === 'girl'
   const w = base(E, {
     lens: 50, eye: [0, 2, 0], look: [1, 2, 0], center: [0, 1.5, 0], extent: R + 2, env: night ? .42 : light ? .75 : .62,
     sun: night ? { dir: [.5, .62, .35], color: 0x9ab4ff, power: 2.2, soft: 4 } : { dir: [.55, .6, .38], color: L.sun, power: light ? 5.5 : 7, soft: 2.6 },
     sky: night ? { top: 0x060b20, horizon: 0x22345e, disc: 0xe4ebff, discPower: 8, size: .9992, stars: 1.6, clouds: .25, cloud: 0x33456c } : { top: L.top, horizon: L.hor, disc: L.sun, clouds: .65, cloud: [1.5, 1.4, 1.25], discPower: 20 },
     fog: night ? { color: 0x0e1424, sun: 0x3a4c74, shape: [.012, 0, .25] } : { color: L.fog, sun: new THREE.Color(L.sun).multiplyScalar(1.1).toArray(), shape: [.009, 0, .25] },
     rim: night ? [.07, .1, .2] : [.2, .17, .14],
-    film: { air: night ? 1.2 : .75, ao: .7, exposure: night ? 1.25 : light ? .7 : .85, bloom: .16, focus: [9, 0], tint: [1.03, 1, .96], cool: night ? [.88, .95, 1.14] : [.97, .98, 1.04], sat: 1.08, vignette: .4 }
+    film: { air: night ? 1.2 : .75, ao: .7, exposure: night ? 1.25 : girl ? .86 : light ? .7 : .85, bloom: .16, focus: [9, 0], tint: [1.03, 1, .96], cool: night ? [.88, .95, 1.14] : [.97, .98, 1.04], sat: 1.08, vignette: .4 }
   })
   const S = w.scene, lamps = { n: N, r: R - .62, y: PRINT.y + PRINT.h / 2 + .62, power: night ? 2.6 : light ? 1.3 : 2.2, color: L.lamp }
   /* shell: wall, ceiling, polished floor */
   const wallG = new THREE.CylinderGeometry(R, R, H, 180, 1, true).translate(0, H / 2, 0), uv = wallG.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * TAU * R / 2.4, uv.getY(i) * H / 2.4)
-  const wall = new THREE.Mesh(wallG, material(U, { ...L.wall, side: THREE.BackSide, lamps, rim: 0 })); wall.receiveShadow = wall.castShadow = true; S.add(wall)
+  const wall = new THREE.Mesh(wallG, material(U, { ...(girl ? { map: wallpaper(), roughness: .85 } : L.wall), side: THREE.BackSide, lamps, rim: 0 })); wall.receiveShadow = wall.castShadow = true; S.add(wall)
   const ring = (a, b, y, up, mat) => { const g = new THREE.RingGeometry(a, b, 160, 6).rotateX(up ? -Math.PI / 2 : Math.PI / 2), p = g.attributes.position, q = g.attributes.uv; for (let i = 0; i < p.count; i++) q.setXY(i, p.getX(i) / 2.4, p.getZ(i) / 2.4); const m = new THREE.Mesh(g, mat); m.position.y = y; m.receiveShadow = true; S.add(m); return m }
-  const fl = ring(RI - .5, R, 0, true, material(U, { tex: L.floor, mirror: true, lamps, rim: 0, color: 0xffffff, roughness: theme === 'cottage' ? .5 : theme === 'ocean' ? .5 : 1 }))
+  const fl = ring(RI - .5, R, 0, true, material(U, { tex: L.floor, mirror: true, lamps, rim: 0, color: L.tone || 0xffffff, roughness: theme === 'cottage' || girl ? .5 : theme === 'ocean' ? .5 : 1 }))
   w.mirror = 0; w.mirrorHide.push(fl)
-  ring(RI - .5, R, H, false, material(U, { tex: L.beam, lamps, rim: 0 })).castShadow = true; ring(RI - .5, R + .2, H + .2, true, material(U, { tex: 'shingle' })).castShadow = true; yield
+  ring(RI - .5, R, H, false, material(U, { ...(girl ? { color: 0xffeef1 } : { tex: L.beam }), lamps, rim: 0 })).castShadow = true; ring(RI - .5, R + .2, H + .2, true, material(U, { tex: 'shingle' })).castShadow = true; yield
 
-  const wood = m => ({ tex: m, size: 1.4, lamps })
+  const wood = m => ({ tex: m, size: 1.4, lamps, ...(girl && m === 'white' ? { tex: undefined, color: 0xffe4e9, roughness: .55 } : {}) })
   const k = new Kit(U, {
     timber: wood('timber'), red: wood('red'), white: wood('white'), stone: { tex: 'stone', size: 1.5, lamps }, grey: wood('grey'), wood: wood('wood'), rock: { tex: 'rock', size: 1.2 },
-    gold: { color: 0xb08038, metalness: 1, roughness: .3, lamps }, mat: { color: light ? 0xffffff : 0xefe4cc, roughness: .9, lamps }, bulb: { color: 0, emissive: L.lamp, emissiveIntensity: night ? 14 : 8, glow: true },
+    satin: { ...satin(0xf38fae), lamps }, gold: { color: girl ? 0xe0a08a : 0xb08038, metalness: 1, roughness: .3, lamps }, mat: { color: light ? 0xffffff : 0xefe4cc, roughness: .9, lamps }, bulb: { color: 0, emissive: L.lamp, emissiveIntensity: night ? 14 : 8, glow: true },
     book: { tex: 'leather', size: .22, lamps }, lampion: { color: 0x1a0d06, emissive: theme === 'autumn' ? 0xff7a24 : 0xffa040, emissiveIntensity: night ? 6 : 3.4, roughness: .9, lamp: true, glow: true, rim: 0 },
-    shoji: { color: 0x3a2a18, emissive: 0xffc27a, emissiveIntensity: night ? 1.5 : .9, roughness: .9, glow: true }, pot: { color: 0xb0603c, roughness: .8, lamps }
+    shoji: { color: 0x3a2a18, emissive: 0xffc27a, emissiveIntensity: night ? 1.5 : .9, roughness: .9, glow: true }, pot: { color: girl ? 0xf3a0b8 : 0xb0603c, roughness: .8, lamps }
   })
   const at = (a, rad, y = 0) => { const f = new THREE.Matrix4(), p = V(rad * Math.cos(a), y, rad * Math.sin(a)); return f.makeBasis(V(-Math.sin(a), 0, Math.cos(a)), V(0, 1, 0), V(-Math.cos(a), 0, -Math.sin(a))).setPosition(p) }   // x along the wall, z into the room
   const green = [], { w: PW, h: PH, y: PY } = PRINT
   for (let s = 0; s < N; s++) {
     const f = at(s * STEP, R - .02), P = (sh, m, p, d, o) => k.put(sh, m, p, d, { ...o, frame: f })
     P('box', 'mat', [0, PY, .03], [PW + .2, PH + .2, .05], { vary: 0 })                       // mount, bevelled frame, picture lamp
-    const fm = light ? 'timber' : 'gold'; for (const [t, d, g] of [[.1, .1, .15], [.17, .05, .06]]) { for (const q of [-1, 1]) { P('box', fm, [q * (PW / 2 + t), PY, d], [g * .7, PH + t * 2 + g * .7, d * 2], { vary: .05 }); P('box', fm, [0, PY + q * (PH / 2 + t), d], [PW + t * 2 + g * .7, g * .7, d * 2], { vary: .05 }) } }
+    const fm = light && !girl ? 'timber' : 'gold'; for (const [t, d, g] of [[.1, .1, .15], [.17, .05, .06]]) { for (const q of [-1, 1]) { P('box', fm, [q * (PW / 2 + t), PY, d], [g * .7, PH + t * 2 + g * .7, d * 2], { vary: .05 }); P('box', fm, [0, PY + q * (PH / 2 + t), d], [PW + t * 2 + g * .7, g * .7, d * 2], { vary: .05 }) } }
     P('cyl', 'gold', [0, PY + PH / 2 + .42, .2], [.028, .42, .028], { rot: [1.1, 0, 0] }); P('cyl', 'gold', [0, PY + PH / 2 + .5, .4], [.1, .62, .1], { rot: [0, 0, Math.PI / 2] }); P('cyl', 'bulb', [0, PY + PH / 2 + .455, .41], [.045, .54, .045], { rot: [0, 0, Math.PI / 2], vary: 0 })
     const a = (s + .5) * STEP, g = at(a, R - .02), Q = (sh, m, p, d, o) => k.put(sh, m, p, d, { ...o, frame: g })
     Q('box', L.low, [0, .42, .02], [3.2, .84, .36]); Q('box', light ? 'white' : 'gold', [0, .87, .04], [3.2, .06, .4]); Q('box', L.beam, [0, H - .16, .06], [3.2, .32, .4])
     k.put('box', L.beam, [0, H - .16, 0], [.2, .26, 4.9], { frame: at(a, R - 2.3) })             // ceiling beam across the walk
     if (theme === 'library') { bookWall(k, g.clone().multiply(new THREE.Matrix4().makeTranslation(-.56, .02, 0)), 1.12, 3.9, { bay: 1.12, depth: .34 }) }
     else if (theme === 'ocean') { for (const q of [-1, 1]) { Q('box', 'white', [q * .5, 2.05, .1], [.12, 2.3, .2]); Q('box', 'white', [0, 2.05 + q * 1.12, .1], [1.12, .12, .2]) } }
-    else if (theme === 'autumn') { Q('box', 'shoji', [0, 2.1, .03], [.86, 2.3, .03], { vary: 0 }); for (let i = 0; i < 4; i++) Q('box', 'timber', [-.43 + i * .287, 2.1, .06], [.035, 2.3, .05]); for (let i = 0; i < 6; i++) Q('box', 'timber', [0, .95 + i * .46, .06], [.9, .035, .05]); if (s % 2) { Q('paper', 'lampion', [0, 3.45, 1.7], [.4, .5, .4], { vary: 0 }); Q('cyl', 'timber', [0, 3.72, 1.7], [.17, .05, .17]); Q('cyl', 'timber', [0, 4.1, 1.7], [.014, .8, .014]) } }
+    else if (girl) {                                                      // a big satin bow over a pot of flowers
+      Q('bow', 'satin', [0, 3.05, .2], [.78, .78, .78], { tint: s % 2 ? 0xffffff : 0xffd3de, vary: 0 }); Q('box', 'pot', [0, 1.02, .28], [.8, .28, .34]); Q('heart', 'gold', [0, 1.02, .46], [.2, .2, .12])
+      for (let i = 0; i < 26; i++) green.push([V((r() - .5) * .8, 1.2 + r() * .32, .2 + r() * .22).applyMatrix4(g), 0])
+    } else if (theme === 'autumn') { Q('box', 'shoji', [0, 2.1, .03], [.86, 2.3, .03], { vary: 0 }); for (let i = 0; i < 4; i++) Q('box', 'timber', [-.43 + i * .287, 2.1, .06], [.035, 2.3, .05]); for (let i = 0; i < 6; i++) Q('box', 'timber', [0, .95 + i * .46, .06], [.9, .035, .05]); if (s % 2) { Q('paper', 'lampion', [0, 3.45, 1.7], [.4, .5, .4], { vary: 0 }); Q('cyl', 'timber', [0, 3.72, 1.7], [.17, .05, .17]); Q('cyl', 'timber', [0, 4.1, 1.7], [.014, .8, .014]) } }
     else { for (let i = 0; i < 4; i++) Q('box', 'timber', [-.42 + i * .28, 2.2, .05], [.035, 2.6, .035]); for (let i = 0; i < 6; i++) Q('box', 'timber', [0, 1.1 + i * .46, .07], [.94, .03, .03]); Q('box', 'pot', [0, .98, .3], [1, .24, .32]); for (let i = 0; i < 42; i++) { const h = Math.pow(r(), .8); green.push([V((r() - .5) * (1.05 - h * .25), 1.1 + h * 2.35, .13 + r() * .1).applyMatrix4(g), h]) } }
     if (s % 4 === 3) yield
   }
@@ -100,7 +106,7 @@ export function* buildHall(E, theme, night, N) {
   }
   yield
   /* courtyard */
-  const c = Math.min(1.5, (RI - 1) / 6.4), leaf = { library: ['leaf', [0xf2b63a, 0xe89a2a, 0xffd36a, 0xd98a24], 0xc08030], autumn: ['maple', [0xd9481c, 0xe8702a, 0xc23214, 0xf09a34], 0xb05a24], cottage: ['blossom', [0xffffff, 0xfff4f7, 0xffe9f0, 0xffdbe6], 0xb98a94] }[theme]
+  const c = Math.min(1.5, (RI - 1) / 6.4), leaf = { library: ['leaf', [0xf2b63a, 0xe89a2a, 0xffd36a, 0xd98a24], 0xc08030], girl: ['blossom', [0xffd9e2, 0xffb9ca, 0xffa3bb, 0xfff0f3], 0xb98a94], autumn: ['maple', [0xd9481c, 0xe8702a, 0xc23214, 0xf09a34], 0xb05a24], cottage: ['blossom', [0xffffff, 0xfff4f7, 0xffe9f0, 0xffdbe6], 0xb98a94] }[theme]
   if (theme === 'ocean') {
     const bed = (x, z) => -1.5 + Math.pow(Math.hypot(x, z) / RI, 4) * 1.2
     S.add(ground(material(U, { tex: 'sand' }), bed, { size: RI * 2, seg: 60, tile: 2.2, keep: (x, z) => Math.hypot(x, z) < RI - .2 }))
@@ -117,7 +123,8 @@ export function* buildHall(E, theme, night, N) {
     S.add(scatter(U, { count: 520, card: theme === 'autumn' ? 'maple1' : 'petal', flat: true, size: theme === 'autumn' ? .17 : .1, colors: leaf[1], place: q => { const [x, z] = free(q); return [x, gh(x, z) + .03, z] } }))
     for (let i = 0; i < 16; i++) { const a = r() * TAU, d = RI * (.35 + r() * .5), s = .25 + r() * .6, x = Math.cos(a) * d, z = Math.sin(a) * d; k.put('rock', 'rock', [x, gh(x, z) + s * .1, z], [s * 1.3, s * .8, s], { rot: [r(), r() * 6, r()], vary: .4 }) }
     S.add(falling(U, { count: 90, card: theme === 'autumn' ? 'maple1' : 'petal', size: theme === 'autumn' ? .14 : .09, colors: leaf[1], area: [RI * 2, 5.4, RI * 2], sss: leaf[2], speed: .4 }))
-    for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + r() * .2, d = RI * (.45 + r() * .4), s = .24 + r() * .14, y = 2.6 + r() * 2.2; k.put('paper', 'lampion', [Math.cos(a) * d, y, Math.sin(a) * d], [s, s * 1.3, s], { vary: 0 }); for (const q of [-1, 1]) k.put('cyl', 'timber', [Math.cos(a) * d, y + q * s * .64, Math.sin(a) * d], [s * .4, .03, s * .4]) }
+    if (girl) { const b = balloons(U, Array.from({ length: 14 }, (_, i) => { const a = i / 14 * TAU, d = RI * (.42 + r() * .42); return [Math.cos(a) * d, 2.9 + r() * 2.1, Math.sin(a) * d, .42 + r() * .3] }), night, (x, z) => Math.atan2(x, z)); S.add(b); w.tick = b.userData.tick }
+    else for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + r() * .2, d = RI * (.45 + r() * .4), s = .24 + r() * .14, y = 2.6 + r() * 2.2; k.put('paper', 'lampion', [Math.cos(a) * d, y, Math.sin(a) * d], [s, s * 1.3, s], { vary: 0 }); for (const q of [-1, 1]) k.put('cyl', 'timber', [Math.cos(a) * d, y + q * s * .64, Math.sin(a) * d], [s * .4, .03, s * .4]) }
   }
   if (green.length) {
     let i = 0, j = 0; const place = () => { const [p] = green[i++ % green.length]; return [p.x, p.y, p.z] }, bloom = () => { const [p] = green[(j += 3) % green.length]; return [p.x, p.y, p.z, 1] }
@@ -125,7 +132,7 @@ export function* buildHall(E, theme, night, N) {
   }
   S.add(k.build()); yield
   w.lamp(0, 3.6, 0, L.lamp, night ? 60 : 16, RI + 4)
-  S.add(motes(U, { count: 160, color: theme === 'ocean' ? [.5, .9, 1] : night ? [1.4, 1.8, .5] : [.9, .7, .45], area: [R * 2, 4, R * 2], center: [0, .2, 0], size: night ? 5 : 3, blink: night }))
+  S.add(motes(U, { count: 160, color: theme === 'ocean' ? [.5, .9, 1] : girl ? [1.1, .7, .8] : night ? [1.4, 1.8, .5] : [.9, .7, .45], area: [R * 2, 4, R * 2], center: [0, .2, 0], size: night ? 5 : 3, blink: night }))
   w.fov = a => (a < 1 ? 70 : 54); w.R = R; w.RI = RI; w.STEP = STEP; w.slot = s => at(s * STEP, R - .02)
   return w.finish()
 }

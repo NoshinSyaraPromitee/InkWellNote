@@ -146,6 +146,57 @@
 .theme-cottage .empty-state h2,.theme-cottage .empty-state p{text-shadow:0 1px 12px rgba(255,255,240,.8)}
 .mode-dark.theme-cottage .empty-state h2,.mode-dark.theme-cottage .empty-state p{text-shadow:0 1px 14px rgba(0,0,0,.8)}
 
+/* ================= I'M JUST A GIRL (scrapbook pink) ================= */
+.theme-girl{
+  --bg-solid:#f3b9c9; --frame-gap:22px 26px; --frame-radius:28px; --frame-border:3px solid #fff;
+  --header-bg:#fde3ea; --header-fg:#8c2f50; --header-border:0; --brand-weight:400; --brand-shadow:none; --btn-radius:999px;
+  --new-bg:#fff; --new-fg:#b83a66; --new-border:1.5px solid #f3a5bd; --new-shadow:0 4px 12px rgba(200,70,115,.2);
+  --search-bg:rgba(255,255,255,.85); --search-border:1.5px solid #f6c0d0; --search-fg:#9a4463;
+  --font-nav:'Quicksand',sans-serif; --nav-size:17px; --main-bg:transparent; --grid-title:#a12c57;
+  --paper:rgba(255,248,249,.97); --ink:#5b2438; --paper-shadow:0 0 0 7px #fff,0 18px 44px rgba(150,50,90,.35); --paper-radius:20px;
+  --card-bg:#fff1f3; --card-shadow:0 0 0 5px #fff,0 9px 20px rgba(150,50,90,.32); --card-radius:5px;
+  --font-head:'DM Serif Display',serif; --font-body:'Caveat',cursive; --font-ui:'Quicksand',sans-serif; --font-card-title:'DM Serif Display',serif;
+  --body-size:25px; --body-size-sm:22px;
+  --accent:#cf4674; --accent-fg:#fff; --line:rgba(207,70,116,.22); --hover:rgba(207,70,116,.1);
+  --tag-bg:#fbd3de; --tag-fg:#a12c57; --field-bg:#fff; --toolbar-bg:rgba(255,240,244,.95); --src-bg:rgba(255,252,252,.7);
+  --board-bg:#fff2f5; --col-bg:rgba(207,70,116,.09); --avatar-bg:#cf4674; --toggle-bg:#fff; --toggle-on:#fbd3de
+}
+.bg-girl{background:linear-gradient(#f9cfda,#f0a6bb)}
+.theme-girl .frame{box-shadow:0 22px 60px rgba(150,50,90,.4)}
+.theme-girl .main{background:linear-gradient(rgba(255,232,238,.42),rgba(252,206,218,.34));backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.theme-girl .main.full{backdrop-filter:none;-webkit-backdrop-filter:none}
+.theme-girl .app-header{height:92px;overflow:visible;z-index:7}
+.theme-girl .app-header>.gingham{position:absolute;inset:0 0 -9px;z-index:0;
+  background:repeating-linear-gradient(90deg,rgba(240,120,155,.2) 0 14px,transparent 14px 28px),repeating-linear-gradient(rgba(240,120,155,.2) 0 14px,transparent 14px 28px),#fff4f6;
+  -webkit-mask:radial-gradient(circle 10px at 10px calc(100% - 10px),#000 98%,transparent) 0 0/20px 100% repeat-x,linear-gradient(#000,#000) 0 0/100% calc(100% - 10px) no-repeat;mask:radial-gradient(circle 10px at 10px calc(100% - 10px),#000 98%,transparent) 0 0/20px 100% repeat-x,linear-gradient(#000,#000) 0 0/100% calc(100% - 10px) no-repeat;border-radius:24px 24px 0 0}
+.theme-girl .app-header>.g-heart{position:absolute;z-index:0;animation:g-bob 4.6s ease-in-out infinite}
+@keyframes g-bob{50%{translate:0 -5px;scale:1.12}}
+.theme-girl .brand{font-size:29px;line-height:.82;color:#cf4674;text-align:left;padding-left:14px;min-width:150px}
+.theme-girl .brand span,.landing.theme-girl .gate-title span{font-family:'Dancing Script',cursive;font-weight:600;opacity:1}
+.theme-girl .brand span{font-size:27px;padding-left:26px}
+.landing.theme-girl .gate-title span{font-size:1.1em}
+.landing.theme-girl .lg-go{background:#cf4674;color:#fff}.landing.theme-girl .lg-go:hover{background:#cf4674}
+.landing.theme-girl .gate-shade{background:radial-gradient(ellipse 70% 60% at 50% 55%,rgba(120,25,65,.42),transparent 74%),linear-gradient(rgba(120,25,65,.34),transparent 34%,transparent 70%,rgba(120,25,65,.3))}
+.theme-girl .new-btn{font-family:var(--font-ui);font-weight:700}
+.theme-girl .grid-title{font-size:32px}
+.theme-girl .note-card{background:var(--card-bg);--rot2:1.2deg;rotate:var(--rot2)}
+.theme-girl .note-card:nth-child(3n+2){--card-bg:#fbc6d4;--rot2:-1.4deg}.theme-girl .note-card:nth-child(3n){--card-bg:#fdded9;--rot2:.5deg}
+.theme-girl .note-card h3{font-weight:400;font-size:23px;padding-right:34px}
+.theme-girl .note-card:nth-child(n) .tag{background:rgba(255,255,255,.75)}
+.washi{position:absolute;left:18px;top:-13px;width:84px;height:26px;rotate:-5deg;opacity:.92;background:repeating-linear-gradient(115deg,#f08fae 0 7px,#f7b3c6 7px 14px);clip-path:polygon(0 0,3% 25%,0 50%,3% 75%,0 100%,100% 100%,97% 75%,100% 50%,97% 25%,100% 0)}
+.girl-sticker{filter:drop-shadow(0 2px 3px rgba(130,40,75,.35));overflow:visible}.new-btn .girl-sticker{filter:none;margin:-4px 0}
+.theme-girl .note-view .sheet{margin-top:34px}
+.mode-dark.theme-girl{
+  --frame-border:3px solid #7a3a5a; --header-bg:#3d1b30; --header-fg:#ffdbe6; --new-bg:#5a2845; --new-fg:#ffd5e2; --new-border:1.5px solid #9a4c70; --search-bg:rgba(255,255,255,.12); --search-border:1.5px solid #8a4868; --search-fg:#ffd5e2;
+  --paper:rgba(58,28,46,.97); --ink:#ffe6ee; --paper-shadow:0 0 0 6px #7a3a5a,0 18px 44px rgba(20,0,14,.6); --card-bg:#5a2a46; --card-shadow:0 0 0 4px #8a4868,0 9px 20px rgba(20,0,14,.5); --grid-title:#ffc9da;
+  --accent:#f07ba0; --accent-fg:#3a1026; --line:rgba(255,190,212,.22); --field-bg:#4a2239; --toolbar-bg:rgba(68,32,54,.95); --src-bg:rgba(255,220,232,.05); --tag-bg:#7a3a5a; --tag-fg:#ffd9e5; --board-bg:#3a1c2e; --toggle-bg:#5a2845; --toggle-on:#8a4868; --avatar-bg:#f07ba0
+}
+.mode-dark.theme-girl .main{background:linear-gradient(rgba(58,20,44,.45),rgba(40,12,32,.5))}
+.mode-dark.theme-girl .app-header>.gingham{background:repeating-linear-gradient(90deg,rgba(255,150,185,.12) 0 14px,transparent 14px 28px),repeating-linear-gradient(rgba(255,150,185,.12) 0 14px,transparent 14px 28px),#46203a}
+.mode-dark.theme-girl .brand{color:#ffb3ca}
+.mode-dark.theme-girl .note-card:nth-child(3n+2){--card-bg:#74355a}.mode-dark.theme-girl .note-card:nth-child(3n){--card-bg:#4c2440}
+.mode-dark.theme-girl .note-card:nth-child(n) .tag{background:rgba(255,255,255,.14)}
+
 /* ================= live scenes + your own clips (all themes) ================= */
 .live-scene,.bg-clip{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
 .mode-dark .bg.is-live,.mode-dark .bg.clip-dark{filter:none}
