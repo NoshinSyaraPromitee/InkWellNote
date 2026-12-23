@@ -27,12 +27,14 @@
     "@fontsource/oswald": "^5.2.0",
     "@fontsource/quicksand": "^5.3.0",
     "@fontsource/source-sans-3": "^5.3.1",
+    "@huggingface/transformers": "^4.3.2",
     "@tesseract.js-data/eng": "^1.0.0",
     "dexie": "^4.4.0",
     "dompurify": "^3.4.0",
     "katex": "^0.19.0",
     "lucide-react": "^1.0.0",
     "marked": "^18.0.0",
+    "onnxruntime-common": "^1.31.0-dev.20260911-2a43ec07e",
     "pdfjs-dist": "^5.6.0",
     "perfect-freehand": "^1.2.3",
     "react": "^19.2.0",
@@ -46,5 +48,9 @@
     "vite": "^8.0.0",
     "vite-plugin-pwa": "^1.2.0",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "onnxruntime-node": "npm:empty-npm-package@1.0.0",
+    "sharp": "npm:empty-npm-package@1.0.0"
   }
 }

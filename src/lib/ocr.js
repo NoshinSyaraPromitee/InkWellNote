@@ -16,8 +16,9 @@ export async function ocrImage(src) {
   return (data.text || '').trim()
 }
 
-/** Handwriting -> text. Uses the browser Handwriting Recognition API when present, else Tesseract. */
-export async function recognizeStrokes(strokes) {
+/** Handwriting -> text: the browser's own recogniser when it has one (ChromeOS), else TrOCR (a handwriting
+    model, downloaded once), else Tesseract as a last resort (e.g. offline before the model was downloaded). */
+export async function recognizeStrokes(strokes, onProgress) {
   const ink = strokes.filter(s => s.tool !== 'highlighter')
   if (!ink.length) return ''
   if (navigator.createHandwritingRecognizer) {
@@ -31,8 +32,13 @@ export async function recognizeStrokes(strokes) {
       })
       const res = await drawing.getPrediction()
       if (res?.[0]?.text) return res[0].text
-    } catch (e) { /* fall through to OCR */ }
+    } catch { /* fall through */ }
   }
+  try {
+    const { readHandwriting } = await import('./handwriting')
+    const text = await readHandwriting(ink, onProgress)
+    if (text) return text
+  } catch (e) { console.warn('handwriting model unavailable, using basic OCR', e) }
   const c = strokesToCanvas(ink)
   return c ? ocrImage(c) : ''
 }

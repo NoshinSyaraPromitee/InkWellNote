@@ -51,3 +51,16 @@ describe('backups', () => {
     expect(b.db.getNote(n.id).body).toBe('Edited after the backup')
   }, 60000)
 })
+
+describe('handwriting line splitting', () => {
+  it('finds each written line, keeps i-dots with their line, and orders top to bottom', async () => {
+    const { splitLines } = await import('./handwriting.js')
+    const word = (x, y, w = 60, h = 30) => ({ pts: [[x, y], [x + w / 2, y + h], [x + w, y]], size: 3, tool: 'pen' })
+    const dot = (x, y) => ({ pts: [[x, y], [x + 2, y + 2]], size: 3, tool: 'pen' })
+    const strokes = [word(0, 200), word(80, 205), word(0, 100), dot(30, 90), word(90, 98), word(0, 10)]
+    const lines = splitLines(strokes)
+    expect(lines.length).toBe(3)
+    expect(lines.map(l => l.length)).toEqual([1, 3, 2])        // line 2 = two words + the dot
+    expect(lines[1]).toContain(strokes[3])
+  })
+})

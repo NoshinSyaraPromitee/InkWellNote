@@ -34,7 +34,7 @@ function HandwritePad({ onInsert, onClose }) {
   const h = useStrokeHistory(strokes, setStrokes)
   const convert = async math => {
     try {
-      const txt = await loader.run('Reading your handwriting', () => recognizeStrokes(strokes))
+      const txt = await loader.run('Reading your handwriting', () => recognizeStrokes(strokes, p => loader.label(p < 100 ? `Getting the handwriting reader ${p}%` : 'Reading your handwriting')))
       if (!txt) { setBusy('Could not read that - try writing larger/clearer.'); return }
       onInsert(math ? `\n$$ ${toLatex(txt)} $$\n` : txt + ' ')
       setStrokes([]); setBusy('')

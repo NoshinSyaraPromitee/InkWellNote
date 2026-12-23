@@ -18,7 +18,7 @@ export default function InkNote({ note, update }) {
 
   const convert = async math => {
     try {
-      const txt = await loader.run('Reading your handwriting', () => recognizeStrokes(strokes))
+      const txt = await loader.run('Reading your handwriting', () => recognizeStrokes(strokes, p => loader.label(p < 100 ? `Getting the handwriting reader ${p}%` : 'Reading your handwriting')))
       update(n => ({ body: (n.body ? n.body + '\n' : '') + (math ? `$$ ${toLatex(txt)} $$` : txt), ocrText: txt }))
       setMsg(txt ? 'Added to the text panel below.' : 'Nothing recognised.')
     } catch (e) { setMsg('Failed: ' + e.message) }

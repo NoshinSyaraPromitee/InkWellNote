@@ -11,7 +11,7 @@ export const CSP = [
   "img-src 'self' blob: data: https:",
   "media-src 'self' blob:",
   "font-src 'self' data:",
-  "connect-src 'self' blob: data:",
+  "connect-src 'self' blob: data: https://huggingface.co https://*.hf.co",
   'frame-src https://www.youtube-nocookie.com',
   "object-src 'none'",
   "base-uri 'none'",
@@ -53,6 +53,11 @@ export default defineConfig({
           urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/vendor/'),
           handler: 'CacheFirst',
           options: { cacheName: 'inkwell-ocr', expiration: { maxEntries: 10 } }
+        }, {
+          // handwriting engine (27 MB): fetched the first time it's needed, then kept for offline use
+          urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('.wasm'),
+          handler: 'CacheFirst',
+          options: { cacheName: 'inkwell-engines', expiration: { maxEntries: 4 } }
         }]
       },
       manifest: {
