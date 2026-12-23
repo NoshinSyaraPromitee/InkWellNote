@@ -13,7 +13,8 @@ import { strokesBBox } from '../lib/ink'
 import { loader } from '../lib/loader'
 import { useFileUrls, useRecorder, useDictation } from './Media'
 import { eraserTargets, touched, rubOut } from '../lib/textEraser'
-import { InkLayer, COLORS, useInkTools, strokesToSvg, ToolOptions } from './Ink'
+import { InkLayer, useInkTools, strokesToSvg, ToolOptions } from './Ink'
+import ColorBox from './ColorBox'
 import { useWriting } from './useWriting'
 import LiveEditor from './LiveEditor'
 
@@ -167,8 +168,7 @@ export default function DocEditor({ note, update, openTitle }) {
         {draw ? <>
           {pens.map(([I, id, title]) => <button key={id} className={tool === id ? 'on' : ''} onClick={() => { setTool(id); setPicked(null) }} title={title}><I size={18} /></button>)}
           <span className="sep" />
-          {COLORS.map(c => <button key={c} className={'swatch' + (color === c ? ' on' : '')} style={{ background: c }} onClick={() => setColor(c)} aria-label={'Colour ' + c} />)}
-          <input type="color" value={color} onChange={e => setColor(e.target.value)} title="Custom colour" />
+          <ColorBox color={color} setColor={setColor} />
           <select value={size} onChange={e => setSize(+e.target.value)} title="Pen size">{[2, 3, 4, 6, 9, 14, 20].map(s => <option key={s} value={s}>{s}px</option>)}</select>
           <span className="sep" />
           <button onClick={() => travel(past, future)} title="Undo"><Undo2 size={18} /></button>

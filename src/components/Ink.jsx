@@ -1,8 +1,8 @@
 import React, { useRef, useState, useCallback } from 'react'
 import { Pen, Highlighter, Eraser, Undo2, Redo2, Trash2, MousePointer2, WandSparkles, Shapes, Slash, MoveUpRight, Square, Circle, Triangle } from 'lucide-react'
 import { strokePath, strokePathOnce, eraseInk, shapePoints } from '../lib/ink'
+import ColorBox from './ColorBox'
 
-export const COLORS = ['#1d1a16', '#2b4c9b', '#a5161b', '#2f7a3b', '#b8860b', '#7b3fa0']
 
 /** Global: once a pen is seen, fingers stop drawing (palm rejection) */
 export const penState = { seen: false }
@@ -43,8 +43,7 @@ export function InkToolbar({ tool, setTool, color, setColor, size, setSize, onUn
       <button className={tool === 'shape' ? 'on' : ''} onClick={() => setTool('shape')} title="Shapes"><Shapes size={18} /></button>
       <button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} title="Eraser"><Eraser size={18} /></button>
       <span className="sep" />
-      {COLORS.map(c => <button key={c} className={'swatch' + (color === c ? ' on' : '')} style={{ background: c }} onClick={() => setColor(c)} />)}
-      <input type="color" value={color} onChange={e => setColor(e.target.value)} title="Custom colour" />
+      <ColorBox color={color} setColor={setColor} />
       <select value={size} onChange={e => setSize(+e.target.value)} title="Size">
         {[2, 3, 4, 6, 9, 14, 20].map(s => <option key={s} value={s}>{s}px</option>)}
       </select>
@@ -147,7 +146,7 @@ export function InkLayer({ strokes, commit, tool, color, size, width, height, cl
 const ERASER = { kinds: { pen: true, highlighter: true, shape: true, text: false }, whole: true, size: 28 }
 export function useInkTools(initial = 'pen') {
   const [tool, setTool] = useState(initial)
-  const [color, setColor] = useState(COLORS[0])
+  const [color, setColor] = useState('#1d1a16')
   const [size, setSize] = useState(4)
   const [eraser, setE] = useState(() => { try { return { ...ERASER, ...JSON.parse(localStorage.getItem('inkwell-eraser')) } } catch { return ERASER } })
   const setEraser = p => setE(e => { const n = { ...e, ...p }; try { localStorage.setItem('inkwell-eraser', JSON.stringify(n)) } catch { /* private mode */ } return n })

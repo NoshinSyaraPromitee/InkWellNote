@@ -251,8 +251,7 @@ html.privacy-blur .frame{filter:blur(24px)}
 /* ================= one page: text, ink and free text boxes on the same sheet ================= */
 .toolbar .seg{display:inline-flex;flex:none;gap:2px;padding:2px;border-radius:10px;background:var(--hover)}
 .toolbar .seg button{padding:6px 10px;font-size:13.5px}.toolbar .seg b{font-weight:600}
-.toolbar .swatch{width:24px;height:24px;border-radius:50%;padding:0;flex:none;border:2px solid transparent;box-shadow:inset 0 0 0 2px rgba(255,255,255,.6)}
-.toolbar .swatch.on{border-color:var(--ink)}.toolbar input[type=color]{width:28px;height:28px;border:0;padding:0;background:none;flex:none}.toolbar select{flex:none}
+.toolbar select{flex:none}
 .page{position:relative;z-index:2;overflow:hidden;border-radius:12px;background:var(--src-bg)}
 .page-in{position:relative;transform-origin:0 0;border-radius:12px}
 .page .live-editor{background:none;min-height:0}.page>.page-in>.md{padding:14px 16px;min-height:0}
@@ -321,3 +320,15 @@ html.privacy-blur .frame{filter:blur(24px)}
 .g-rbtn.on{background:#fff!important;color:#1b1b1f!important}
 @media (min-width:601px) and (max-width:900px){.app-header .brand{flex:none;width:auto;padding:0 6px!important;font-size:20px!important}.app-header .new-btn{flex:none}}
 @media (max-width:600px){.grid-head{gap:8px}.grid-head .grid-title{flex:1 1 100%}.theme-girl .grid-wrap{padding:12px 20px 110px!important}.theme-girl .app-header{height:auto}.theme-girl .app-header>.g-heart{display:none}.theme-girl .note-view{padding:8px 14px 110px!important}}
+
+/* ================= pen colour: one box, everything else inside its panel ================= */
+.toolbar .color-box,.ink-toolbar .color-box{flex:none;width:42px;height:28px;margin:0 4px;padding:0;border-radius:8px;border:2px solid #fff;box-shadow:0 0 0 1.5px var(--line),0 1px 4px rgba(0,0,0,.25)}
+.color-pop{position:fixed;inset:auto;margin:0;width:252px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--card-bg);color:var(--ink);font-family:var(--font-ui);box-shadow:0 16px 44px rgba(0,0,0,.35)}
+.mode-dark .color-pop{background:#262c3a}
+.color-pop small{display:block;margin-bottom:7px;font-weight:600;opacity:.7}
+.cb-row{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:13px}
+.toolbar .cb-row button,.ink-toolbar .cb-row button{height:30px;padding:0;border-radius:8px;box-shadow:inset 0 0 0 1px rgba(128,128,128,.4)}
+.toolbar .cb-row button.on,.ink-toolbar .cb-row button.on{outline:2.5px solid var(--accent);outline-offset:2px}
+.cb-custom{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;background:var(--hover);font-weight:600;font-size:14.5px;cursor:pointer}
+.toolbar .cb-custom input,.ink-toolbar .cb-custom input{margin-left:auto;width:46px;height:28px;padding:0;border:0;background:none;cursor:pointer}
+@media (max-width:600px){.theme-girl .sheet>.girl-sticker:first-child{left:37%!important;scale:.62}}
