@@ -188,12 +188,6 @@ html.privacy-blur .frame{filter:blur(24px)}
 
 /* ================= phones (and narrow windows) ================= */
 @media (max-width:900px){
-  .sidebar{width:min(84vw,300px)!important;box-shadow:0 0 50px rgba(0,0,0,.35)}
-  .theme-ocean .sidebar{background:rgba(238,244,251,.97)}
-  .theme-cottage .sidebar{background:rgba(247,243,230,.97)}
-  .mode-dark.theme-ocean .sidebar{background:rgba(12,24,42,.97)}
-  .mode-dark.theme-cottage .sidebar{background:rgba(26,32,23,.97)}
-  .theme-autumn .sidebar{background:rgb(190,80,40)}
 }
 @media (max-width:600px){
   .app .frame{margin:0!important;border-radius:0!important;border:0!important;box-shadow:none!important}

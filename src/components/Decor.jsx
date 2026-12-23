@@ -171,22 +171,8 @@ export function CardDecor({ theme, i }) {
   return <Constellation style={{ position: 'absolute', right: 8, bottom: 6, opacity: .6 }} />
 }
 
-export function SidebarDecor({ theme }) {
-  if (theme === 'cottage') return (
-    <svg className="side-decor" viewBox="0 0 280 260" aria-hidden>
-      {[[30, 120, 60], [70, 90, 50], [230, 130, 40], [250, 100, 46]].map(([x, y, h], i) =>
-        <path key={i} d={`M${x} 260 Q${x - 10} ${y + h / 2} ${x + 8} ${y}`} stroke="#6f9446" strokeWidth="3" fill="none" />)}
-      {[[40, 140], [60, 110], [240, 150], [250, 120], [20, 180]].map(([x, y], i) => <ellipse key={i} cx={x} cy={y} rx="14" ry="6" fill="#86ab5a" transform={`rotate(${i * 40 - 30} ${x} ${y})`} />)}
-      <rect x="92" y="150" width="22" height="70" rx="8" fill="#f2e6cf" />
-      <path d="M50 160 Q103 90 156 160Z" fill="#c8483a" />
-      {[[80, 140], [104, 125], [126, 142], [100, 150]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="5" fill="#fff4e6" />)}
-      <rect x="160" y="190" width="14" height="40" rx="6" fill="#f2e6cf" />
-      <path d="M140 196 Q167 160 194 196Z" fill="#d0584a" />
-      <circle cx="160" cy="185" r="3.5" fill="#fff4e6" /><circle cx="176" cy="182" r="3" fill="#fff4e6" />
-      <path d="M0 230 Q140 200 280 230 V260 H0Z" fill="#7c9d55" />
-    </svg>)
-  return null
-}
+/* the theme's own scene at the foot of the sidebar (colours in sidebar.css) */
+export const SidebarDecor = ({ theme, mode }) => <div className="side-art" style={{ backgroundImage: `url(${posterUrl(theme, mode === 'dark')})` }} aria-hidden />
 
 /* note thumbnails: different corners of the theme's scene */
 const SPOTS = { ocean: ['82% 60%', '30% 90%', '40% 40%', '95% 80%', '8% 55%'], cottage: ['88% 45%', '12% 35%', '40% 95%', '62% 70%', '5% 80%'] }

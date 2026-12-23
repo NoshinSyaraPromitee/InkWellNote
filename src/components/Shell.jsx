@@ -64,7 +64,7 @@ function NotebookTree({ notebooks, parent = null, filter, setFilter, depth = 0 }
   })
 }
 
-export function Sidebar({ theme, view, setView, filter, setFilter, notebooks, tagCounts, counts, open, close }) {
+export function Sidebar({ theme, mode, view, setView, filter, setFilter, notebooks, tagCounts, counts, open, close }) {
   const T = THEMES[theme].nav
   const [showNb, setShowNb] = useState(false)
   const go = (v, f) => { setView(v); if (f) setFilter(f); close() }
@@ -76,9 +76,10 @@ export function Sidebar({ theme, view, setView, filter, setFilter, notebooks, ta
     </button>)
   return (
     <aside className={'sidebar' + (open ? ' open' : '')}>
-      <SidebarDecor theme={theme} />
+      <SidebarDecor theme={theme} mode={mode} />
       <div className="sidebar-inner">
         {THEMES[theme].split && <Logo theme={theme} />}
+        <div className="side-scroll">
         <Item icon={BookOpen} label={T.all} count={counts.all} on={home && filter.kind === 'all'} onClick={() => go('home', { kind: 'all' })} />
         <Item icon={Star} label={T.pinned} count={counts.pinned} on={home && filter.kind === 'pinned'} onClick={() => go('home', { kind: 'pinned' })} />
         <Item icon={Clock} label={T.drafts} on={home && filter.kind === 'recent'} onClick={() => go('home', { kind: 'recent' })} />
@@ -96,7 +97,7 @@ export function Sidebar({ theme, view, setView, filter, setFilter, notebooks, ta
             <i className="tdot" style={{ background: tagColor(t) }} /><span>{t}</span><small>{c}</small>
           </button>)}
         {!Object.keys(tagCounts).length && <small className="tag-row muted">No tags yet</small>}
-        <span className="grow" />
+        </div>
         <button className={'nav-item small settings-btn' + (view === 'settings' ? ' on' : '')} onClick={() => go('settings')}><Settings size={20} /><span><b>Settings</b></span></button>
       </div>
     </aside>)

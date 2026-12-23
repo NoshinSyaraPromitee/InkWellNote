@@ -1,0 +1,62 @@
+/* ================= sidebar: each theme has its own material, with its scene glowing at the foot ================= */
+.sidebar{display:flex;flex-direction:column;isolation:isolate;border-right:0;color:var(--side-fg);
+  background:var(--side-bg);box-shadow:inset -1px 0 0 var(--side-edge),inset -18px 0 30px -18px rgba(0,0,0,.45)}
+.side-art{position:absolute;z-index:-1;inset:auto 0 0;height:min(52%,420px);background-size:cover;background-position:var(--side-spot);
+  -webkit-mask:linear-gradient(transparent,#000 62%);mask:linear-gradient(transparent,#000 62%)}
+.side-art::after{content:"";position:absolute;inset:0;background:var(--side-tint)}
+.sidebar-inner{flex:1;min-height:0;height:auto;padding:16px 12px 12px;overflow:hidden}
+.side-scroll{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:3px;margin:0 -6px;padding:0 6px 10px;
+  scrollbar-width:thin;scrollbar-color:var(--side-edge) transparent}
+.side-scroll>*{flex:none}
+.logo{display:flex;align-items:center;gap:10px;padding:4px 12px 18px;color:var(--side-icon)}.logo b{font:600 25px var(--font-head);color:var(--side-fg)}
+
+.sidebar .nav-item{position:relative;padding:10px 14px;gap:14px;border-radius:var(--side-radius);transition:background .2s,transform .2s,color .2s}
+.sidebar .nav-item svg{color:var(--side-icon);transition:color .2s}
+.sidebar .nav-item:hover{background:var(--side-hover);transform:translateX(3px)}
+.sidebar .nav-item.on{background:var(--side-active);color:var(--side-on);box-shadow:var(--side-glow)}
+.sidebar .nav-item.on svg{color:var(--side-on-icon,var(--side-on))}
+.sidebar .nav-item.on b{font-weight:700}
+.sidebar .count-badge{background:var(--side-hover);color:inherit;font-weight:700}
+.sidebar .nav-item.on .count-badge{background:var(--side-badge);color:var(--side-on)}
+.sidebar .tag-row{padding:7px 14px;border-radius:var(--side-radius)}.sidebar .tag-row:hover,.sidebar .tag-row.on,.sidebar .nb:hover,.sidebar .nb.on{background:var(--side-hover)}
+.sidebar .tdot{box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+.side-sep{background:linear-gradient(90deg,transparent,var(--side-edge),transparent)}
+.settings-btn{flex:none;margin-top:8px}
+.app:not(.theme-cottage) .settings-btn:not(.on){background:rgba(0,0,0,.3);box-shadow:inset 0 0 0 1px var(--side-edge)}
+
+/* Grand Library: oxblood leather, gilt border, a ribbon marks your place */
+.theme-library .sidebar{--side-fg:#f6e6c2;--side-icon:#dcb469;--side-edge:rgba(214,172,96,.55);--side-hover:rgba(255,214,140,.13);--side-radius:4px;--side-spot:12% 100%;
+  --side-bg:radial-gradient(ellipse at 50% 0,rgba(255,170,110,.16),transparent 60%),radial-gradient(circle at 1px 1px,rgba(255,200,160,.05) 1px,transparent 1.6px) 0 0/5px 5px,linear-gradient(170deg,#5a1a1c,#3a0f13 55%,#210a0b);
+  --side-tint:linear-gradient(rgba(40,10,10,.34),rgba(26,8,6,.5));
+  --side-active:linear-gradient(90deg,#c9973f,#efd08a 60%,#c9973f);--side-on:#33130b;--side-badge:rgba(60,20,8,.2);--side-glow:0 4px 14px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.5)}
+.theme-library .sidebar-inner{margin:10px;padding:16px 14px 14px;border:1px solid #c99e55;border-radius:3px;outline:1px solid rgba(201,158,85,.45);outline-offset:-6px}
+.theme-library .sidebar .nav-item.on{clip-path:polygon(0 0,100% 0,94% 50%,100% 100%,0 100%)}
+.theme-library .sidebar .nav-item.on .count-badge{margin-right:12px}
+
+/* Autumnal: deep maple lacquer, the open page is a lit paper lantern */
+.theme-autumn .sidebar{--side-fg:#ffeeda;--side-icon:#ffb869;--side-edge:rgba(255,186,110,.4);--side-hover:rgba(255,196,130,.16);--side-radius:14px;--side-spot:4% 0;
+  --side-bg:radial-gradient(ellipse at 20% 0,rgba(255,150,60,.42),transparent 55%),linear-gradient(175deg,#a63c1c,#74220f 48%,#3f110b);backdrop-filter:none;-webkit-backdrop-filter:none;
+  --side-tint:linear-gradient(rgba(110,30,12,.28),rgba(60,14,8,.5));
+  --side-active:radial-gradient(ellipse at 30% 50%,#fff3cf,#ffd07f 65%,#f7ab4b);--side-on:#6b210c;--side-badge:rgba(150,60,10,.18);--side-glow:0 0 24px rgba(255,176,80,.5)}
+
+/* Ocean: from sunlit shallows down to deep water, the open page is sea glass */
+.theme-ocean .sidebar{--side-fg:#eefaff;--side-icon:#8fe3ea;--side-edge:rgba(170,235,245,.38);--side-hover:rgba(190,240,250,.16);--side-radius:16px;--side-spot:22% 100%;
+  --side-bg:radial-gradient(ellipse at 70% -8%,rgba(190,245,250,.5),transparent 48%),linear-gradient(178deg,#1f7c96,#125579 38%,#0b3357 72%,#08223f);backdrop-filter:none;-webkit-backdrop-filter:none;
+  --side-tint:linear-gradient(rgba(10,60,96,.38),rgba(6,34,62,.62));
+  --side-active:linear-gradient(120deg,rgba(255,255,255,.96),rgba(196,240,246,.9));--side-on:#0b3a5c;--side-on-icon:#13809a;--side-badge:rgba(19,128,154,.16);--side-glow:0 8px 22px rgba(3,26,48,.4),inset 0 1px 0 #fff}
+
+/* Cottage Forest: mossy forest shade, the open page is a cream petal, settings hangs on the wooden sign */
+.theme-cottage .sidebar{--side-fg:#f5f3e2;--side-icon:#f3b6c6;--side-edge:rgba(226,236,196,.34);--side-hover:rgba(236,244,206,.15);--side-radius:22px;--side-spot:9% 100%;
+  --side-bg:radial-gradient(ellipse at 85% -4%,rgba(250,196,212,.42),transparent 46%),linear-gradient(174deg,#56794c,#375a38 42%,#1f3a28);backdrop-filter:none;-webkit-backdrop-filter:none;
+  --side-tint:linear-gradient(rgba(40,68,40,.34),rgba(20,40,26,.55));
+  --side-active:linear-gradient(100deg,#fffaf0,#fbe3e6);--side-on:#2f4a2a;--side-on-icon:#c25f7d;--side-badge:rgba(194,95,125,.16);--side-glow:0 6px 18px rgba(12,28,14,.35)}
+.theme-cottage .sidebar .settings-btn{margin:8px 0 6px 4px;border-radius:6px;padding-right:32px;color:#fff6e6;background:linear-gradient(#a57c52,#8a6340)}.theme-cottage .sidebar .settings-btn svg{color:#fff6e6}
+
+/* dark mode: the same materials after sunset */
+.mode-dark .sidebar::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(5,8,16,.42);pointer-events:none}
+.mode-dark .sidebar .nav-item.on{filter:brightness(.88)}
+
+/* short screens: tighter rows, so everything fits without scrolling */
+@media (max-height:820px){.sidebar .nav-item{padding-block:7px}.logo{padding-bottom:12px}.side-sep{margin:8px 14px}.sidebar .tag-row{padding-block:5px}}
+@media (max-height:640px){.sidebar .nav-item{padding-block:5px}.sidebar .nav-item b{font-size:16px}.sidebar-inner{padding-block:10px}}
+@media (max-width:900px){.sidebar{width:min(84vw,300px)!important;box-shadow:0 0 50px rgba(0,0,0,.45)}}

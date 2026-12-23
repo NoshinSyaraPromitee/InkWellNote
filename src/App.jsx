@@ -247,7 +247,7 @@ function Main({ settings, setSettings, lockNow, entry }) {
         <Header theme={theme} onNew={() => setPicker(true)} q={q} setQ={v => { setQ(v.slice(0, 200)); setView('search') }} onMenu={() => setMenu(m => !m)} onSearch={() => setView('search')}
           mode={settings.mode} setMode={m => setSettings({ ...settings, mode: m })} userName={settings.userName} onLock={lockNow} />
         <div className="body">
-          <Sidebar theme={theme} view={view} setView={setView} filter={filter} setFilter={setFilter} notebooks={notebooks} tagCounts={tagCounts} counts={counts} open={menu} close={() => setMenu(false)} />
+          <Sidebar theme={theme} mode={settings.mode} view={view} setView={setView} filter={filter} setFilter={setFilter} notebooks={notebooks} tagCounts={tagCounts} counts={counts} open={menu} close={() => setMenu(false)} />
           {menu && <div className="scrim" onClick={() => setMenu(false)} />}
           <main className={'main' + (full ? ' full' : '')}>{main}</main>
         </div>
