@@ -3,13 +3,13 @@ import { uid, today } from './db'
 const col = (name, type, options) => ({ id: uid(), name, type, ...(options ? { options } : {}) })
 
 export const TEMPLATES = [
-  { id: 'doc', name: 'Blank page', type: 'doc', desc: 'Type, handwrite and draw on one page' },
-  { id: 'canvas', name: 'Mind map', type: 'canvas', desc: 'Endless board: ideas, links, ink' },
-  { id: 'kanban', name: 'Kanban board', type: 'kanban', desc: 'Columns and cards' },
-  { id: 'table', name: 'Database table', type: 'table', desc: 'Typed columns, sort, filter' },
-  { id: 'pdf', name: 'Annotate a PDF', type: 'pdf', desc: 'Import and write on PDFs' },
-  { id: 'scan', name: 'Scan a document', type: 'scan', desc: 'Camera + searchable text' },
-  { id: 'meeting', name: 'Meeting notes', type: 'doc', desc: 'Agenda, notes, action items',
+  { id: 'doc', name: 'Blank page', type: 'doc' },
+  { id: 'canvas', name: 'Mind map', type: 'canvas' },
+  { id: 'kanban', name: 'Kanban board', type: 'kanban' },
+  { id: 'table', name: 'Database table', type: 'table' },
+  { id: 'pdf', name: 'Annotate a PDF', type: 'pdf' },
+  { id: 'scan', name: 'Scan a document', type: 'scan' },
+  { id: 'meeting', name: 'Meeting notes', type: 'doc',
     make: () => ({ title: 'Meeting - ' + today(), date: today(), tags: ['meeting'], body:
 `## Attendees
 - 
@@ -23,7 +23,7 @@ export const TEMPLATES = [
 ## Action items
 - [ ] Follow up @${today()}
 ` }) },
-  { id: 'study', name: 'Study guide (Cornell)', type: 'doc', desc: 'Cues, notes, summary',
+  { id: 'study', name: 'Study guide (Cornell)', type: 'doc',
     make: () => ({ title: 'Study guide', tags: ['study'], body:
 `| Cues / Questions | Notes |
 |---|---|
@@ -40,7 +40,7 @@ $$ $$
 - [ ] Revise in 1 day
 - [ ] Revise in 7 days
 ` }) },
-  { id: 'lecture', name: 'Lecture notes', type: 'doc', desc: 'Record audio + notes',
+  { id: 'lecture', name: 'Lecture notes', type: 'doc',
     make: () => ({ title: 'Lecture - ' + today(), date: today(), tags: ['lecture'], body:
 `**Course:** 
 **Topic:** 
@@ -50,7 +50,7 @@ $$ $$
 ## Notes
 
 ` }) },
-  { id: 'journal', name: 'Daily journal', type: 'doc', desc: 'Dated entry',
+  { id: 'journal', name: 'Daily journal', type: 'doc',
     make: () => ({ title: today(), date: today(), tags: ['journal'], body:
 `## Today I'm grateful for
 
@@ -61,11 +61,11 @@ $$ $$
 ## Tomorrow
 - [ ] 
 ` }) },
-  { id: 'project', name: 'Project tracker', type: 'table', desc: 'Status, owner, due date',
+  { id: 'project', name: 'Project tracker', type: 'table',
     make: () => ({ title: 'Project tracker', tags: ['project'], table: {
       columns: [col('Task', 'text'), col('Status', 'select', ['Todo', 'Doing', 'Done']), col('Owner', 'text'),
         col('Due', 'date'), col('Hours', 'number'), col('Done', 'checkbox')],
       rows: [] } }) },
-  { id: 'checklist', name: 'Checklist', type: 'doc', desc: 'Quick to-dos',
+  { id: 'checklist', name: 'Checklist', type: 'doc',
     make: () => ({ title: 'Checklist', body: '- [ ] \n- [ ] \n- [ ] \n' }) }
 ]

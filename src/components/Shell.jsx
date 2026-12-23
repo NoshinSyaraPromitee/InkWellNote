@@ -179,7 +179,7 @@ export function TemplatePicker({ onPick, onClose }) {
         <div className="row"><h2>Start something new</h2><span className="grow" /><button onClick={onClose}><X /></button></div>
         <div className="tpl-grid">
           {TEMPLATES.map(t => { const I = TYPE_ICON[t.type] || FileText
-            return <button key={t.id} className="tpl" onClick={() => onPick(t)}><I size={26} /><b>{t.name}</b><small>{t.desc}</small></button> })}
+            return <button key={t.id} className="tpl" onClick={() => onPick(t)}><I size={26} /><b>{t.name}</b></button> })}
         </div>
       </div>
     </div>)
