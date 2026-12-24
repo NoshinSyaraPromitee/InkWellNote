@@ -2,7 +2,7 @@
    Scroll / drag to walk, tap a print to step closer, tap again to open it. Some frames are doorways to other themes. */
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { Plus, Fish, TreeDeciduous } from 'lucide-react'
+import { Plus, Fish, TreeDeciduous, ZoomIn, ZoomOut } from 'lucide-react'
 import { GALLERY, THEMES } from '../lib/themes'
 import { strokePath } from '../lib/ink'
 import { preview } from './Shell'
@@ -152,6 +152,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
   const [ready, setReady] = useState('')
   const [fontsOk, setFontsOk] = useState(false)
   const [roomy, setRoomy] = useState(false)                               // looking across the courtyard instead of along the wall
+  const [now, setNow] = useState(null)                                    // the page you are standing at: { n, i, of }
   const night = mode === 'dark', room = theme + (night ? '-dark' : '')
   const shown = notes.slice(0, MAX)
   const key = shown.map(n => n.id + ':' + n.updated).join('|')
@@ -191,36 +192,44 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
       for (const f of frames) scene.remove(f.group); own.forEach(o => o.dispose()); own = []
       prints = drawPrints(list, P, theme + mode, () => { prints.forEach(p => { p.t.needsUpdate = true }) }).map(({ c, l }) => { const t = tex(c), lt = tex(l); const m = new THREE.MeshBasicMaterial({ map: t, color: night ? 0xb8b8b8 : 0xd2d2d2 }), lm = new THREE.MeshBasicMaterial({ map: lt, transparent: true, depthWrite: false }); own.push(t, lt, m, lm); return { c, t, m, lm } })
       frames = Array.from({ length: N }, (_, s) => {
-        const g = new THREE.Group(), idx = s % list.length; W.slot(s).decompose(g.position, g.quaternion, g.scale)
+        const g = new THREE.Group(), idx = (list.length - s % list.length) % list.length;              // in walking order: the next page is the next note
+        W.slot(s).decompose(g.position, g.quaternion, g.scale)
         const pr = new THREE.Mesh(geo, prints[idx].m); pr.position.set(0, PY, .062); pr.userData.slot = s
         const lb = new THREE.Mesh(labelGeo, prints[idx].lm); lb.position.set(0, .64, .215); g.add(pr, lb); scene.add(g)
         return { slot: s, idx, item: list[idx], a: s * STEP, group: g, print: pr }
       })
     }
 
+    // a glowing outline marks the selected page
+    const band = new THREE.Shape(), hole = new THREE.Path(), box = (p, w, h) => { p.moveTo(-w, -h); p.lineTo(w, -h); p.lineTo(w, h); p.lineTo(-w, h); p.closePath() }
+    box(band, PW / 2 + .25, PH / 2 + .25); box(hole, PW / 2 + .13, PH / 2 + .13); band.holes.push(hole)
+    const ring = new THREE.Mesh(new THREE.ShapeGeometry(band), new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 3, 2.7), transparent: true, depthWrite: false })); ring.position.set(0, PY, .3)
+
     /* ---------- camera ---------- */
     const size = { w: 1, h: 1 }, measure = () => { const r = wrap.getBoundingClientRect(); size.w = Math.max(1, r.width); size.h = Math.max(1, r.height); return r }
     measure()
     const portrait = () => size.w < size.h
-    const D = () => .06 + STEP * 1.6                                        // how far back from a print you stand while walking
-    // along the wall with the courtyard and its tree beside you, or straight across the courtyard
-    const WALK = () => st.room ? { r: W.RI - .3, yaw: -Math.PI / 2, y: 2, pitch: .13, fov: portrait() ? 86 : 74 }
-      : { r: R - .95, yaw: portrait() ? -1.05 : -1, y: 2.05, pitch: .04, fov: portrait() ? 80 : 68 }
-    const FOCUS = () => ({ r: R - (portrait() ? 3.7 : 3.55), yaw: Math.PI / 2, y: PY, pitch: 0, fov: portrait() ? 70 : 54 })
+    // walking: from the inner edge of the hall, turned towards the wall, so several pages show at once; or straight across the courtyard
+    const WALL = () => ({ r: W.RI + .6, yaw: portrait() ? 1 : .8, y: 2.05, pitch: .02, fov: portrait() ? 80 : 72 })
+    const D = () => { const { r, yaw } = WALL(), s = Math.sin(yaw), d = -r * s + Math.sqrt(r * r * s * s + R * R - r * r); return Math.atan2(d * Math.cos(yaw), r + d * s) }   // keeps the selected page in the middle of the view
+    const WALK = () => st.room ? { r: W.RI - .3, yaw: -Math.PI / 2, y: 2, pitch: .13, fov: portrait() ? 86 : 74 } : WALL()
+    const FOCUS = () => ({ r: W.RI + .6, yaw: Math.PI / 2, y: PY + .05, pitch: 0, fov: portrait() ? 66 : 56 })
     const poseFor = (kind, th) => ({ th, ...(kind === 'walk' ? WALK() : FOCUS()) })
     const tmpL = new THREE.Vector3(), tmpV = new THREE.Vector3(), ptr = { x: 0, y: 0 }
     function applyPose(p, t, amt) {
       const c = Math.cos(p.th), s = Math.sin(p.th), yaw = p.yaw - ptr.x * .09 * amt, bob = reduce ? 0 : Math.sin(t * .9) * .018 * amt
       camera.position.set(p.r * c, p.y + bob, p.r * s)
       tmpL.set(camera.position.x + Math.cos(yaw) * s + Math.sin(yaw) * c, p.y + bob + p.pitch + ptr.y * .06 * amt, camera.position.z - Math.cos(yaw) * c + Math.sin(yaw) * s); camera.lookAt(tmpL)
-      if (Math.abs(camera.fov - p.fov) > .01) { camera.fov = p.fov; camera.updateProjectionMatrix() }
+      const fov = lens(p); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix() }
     }
+    const lens = p => Math.min(98, Math.max(30, p.fov * st.zoom))
     const lerp = (a, b, t) => a + (b - a) * t
     const mixPose = (a, b, f) => ({ th: lerp(a.th, b.th, f.m), r: lerp(a.r, b.r, f.c), yaw: lerp(a.yaw, b.yaw, f.q), y: lerp(a.y, b.y, f.c), pitch: lerp(a.pitch, b.pitch, f.c), fov: lerp(a.fov, b.fov, f.c) })
     const ease = t => ({ m: 1 - Math.pow(1 - t, 4), q: 1 - Math.pow(1 - t, 2), c: 1 - Math.pow(1 - t, 3) })
 
-    const st = { mode: 'walk', th: D(), thTarget: D(), glide: null, focusSlot: -1, pose: null, idle: 0, room: !reduce && toured !== theme }
-    toured = theme; setRoomy(st.room); st.pose = poseFor('walk', st.th); W.fov = () => st.pose.fov
+    const st = { mode: 'walk', th: D(), thTarget: D(), glide: null, focusSlot: -1, pose: null, idle: 0, zoom: 1, zoomTo: 1, slot: -1, room: !reduce && toured !== theme }
+    toured = theme; setRoomy(st.room); st.pose = poseFor('walk', st.th); W.fov = () => lens(st.pose)
+    const zoomBy = f => { st.idle = 0; st.zoomTo = Math.min(1.4, Math.max(.45, st.zoomTo * f)) }
     const startGlide = (to, then, dur = 950) => { st.glide = { from: { ...st.pose }, to, t0: performance.now(), dur: reduce ? 0 : dur, then }; st.mode = 'glide' }
     let tour = 0
     function lookAcross(on) {
@@ -262,18 +271,21 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
 
     /* ---------- input ---------- */
     const fine = matchMedia('(pointer:fine)').matches
-    const onWheel = e => { e.preventDefault(); st.idle = 0; if (st.mode === 'focus') stepBack(); else if (st.mode === 'walk') st.thTarget -= (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * .0016 }
-    let drag = null
+    const onWheel = e => { e.preventDefault(); st.idle = 0; if (e.ctrlKey) zoomBy(Math.exp(e.deltaY * .004)); else if (st.mode === 'focus') stepBack(); else if (st.mode === 'walk') st.thTarget -= (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * .0016 }
+    let drag = null, spread = 0; const fingers = new Map()                  // two fingers = pinch to zoom
+    const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
     const pointer = { x: -1, y: -1 }
-    const onDown = e => { st.idle = 0; if (e.target === canvas) drag = { x: e.clientX, y: e.clientY, th: st.thTarget, moved: false, id: e.pointerId } }
+    const onDown = e => { st.idle = 0; if (e.target !== canvas) return; if (e.pointerType === 'touch') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { spread = gap(); drag = null; return } if (fingers.size < 2) drag = { x: e.clientX, y: e.clientY, th: st.thTarget, moved: false, id: e.pointerId } }
     const onMove = e => {
       pointer.x = e.clientX; pointer.y = e.clientY
+      if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { const g = gap(); if (g > 0) zoomBy(spread / g); spread = g; return } }
       if (!drag || drag.id !== e.pointerId) return
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y
       if (Math.max(Math.abs(dx), Math.abs(dy)) > 6 && !drag.moved) { drag.moved = true; wrap.classList.add('dragging'); if (st.mode === 'focus') { stepBack(); drag = null; wrap.classList.remove('dragging'); return } }
       if (drag.moved && st.mode === 'walk') st.thTarget = drag.th + (Math.abs(dx) > Math.abs(dy) ? dx : dy) * (e.pointerType === 'mouse' ? .0022 : .0042) * 18 / R
     }
     const onUp = e => {
+      fingers.delete(e.pointerId)
       if (!drag || drag.id !== e.pointerId) return
       const wasDrag = drag.moved; drag = null; wrap.classList.remove('dragging'); if (wasDrag) return
       const s = pick(e.clientX, e.clientY)
@@ -290,7 +302,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
     wrap.addEventListener('wheel', onWheel, { passive: false }); wrap.addEventListener('pointerdown', onDown)
     addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp); addEventListener('keydown', onKey)
     const ro = new ResizeObserver(measure); ro.observe(wrap)
-    api.current = { prev: () => stepPrint(-1), next: () => stepPrint(1), hang, look: () => lookAcross(!st.room) }
+    api.current = { prev: () => stepPrint(-1), next: () => stepPrint(1), hang, zoom: zoomBy, openNow: () => { if (st.slot >= 0) openSlot(st.slot) }, look: () => lookAcross(!st.room) }
 
     /* ---------- per frame ---------- */
     const pill = pillRef.current; let last = performance.now(), pillFor = -1
@@ -307,6 +319,10 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
         if (st.idle > 9 && !reduce && !drag) st.thTarget -= dt * .035 * 12 / R                                              // left alone, the visit strolls on
         st.th += (st.thTarget - st.th) * (reduce ? 1 : 1 - Math.exp(-dt / .36)); st.pose = poseFor('walk', st.th)
       } else if (st.mode === 'glide') { const g = st.glide, k = g.dur ? Math.min(1, (now - g.t0) / g.dur) : 1; st.pose = mixPose(g.from, g.to, ease(k)); if (k >= 1) { st.glide = null; st.mode = 'focus'; g.then?.() } }
+      st.zoom += (st.zoomTo - st.zoom) * (reduce ? 1 : 1 - Math.exp(-dt / .12))
+      const at = st.focusSlot >= 0 ? st.focusSlot : ((Math.round((st.thTarget - D()) / STEP) % N) + N) % N
+      if (at !== st.slot || ring.parent !== frames[at].group) { st.slot = at; frames[at].group.add(ring); const i = frames[at].idx; prints.forEach((p, j) => p.m.color.setScalar((j === i ? 1.08 : .6) * (night ? .6 : 1))); setNow({ n: frames[at].item, i, of: latest.current.list.length }) }
+      ring.material.opacity = st.room && st.focusSlot < 0 ? 0 : .82 + .18 * Math.sin(t * 2.6)
       wrap.classList.toggle('near', st.focusSlot >= 0)
       applyPose(st.pose, t, st.mode === 'focus' ? .25 : 1); camera.updateMatrixWorld()
       if (st.mode === 'focus' && pill) {
@@ -322,7 +338,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
       clearTimeout(tour); ro.disconnect(); api.current = {}
       wrap.removeEventListener('wheel', onWheel); wrap.removeEventListener('pointerdown', onDown)
       removeEventListener('pointermove', onMove); removeEventListener('pointerup', onUp); removeEventListener('pointercancel', onUp); removeEventListener('keydown', onKey)
-      own.forEach(o => o.dispose()); geo.dispose(); labelGeo.dispose()
+      own.forEach(o => o.dispose()); ring.geometry.dispose(); ring.material.dispose(); geo.dispose(); labelGeo.dispose()
     }
     }
     return () => { alive = false; cleanup(); if (W) disposeWorld(W) }
@@ -339,10 +355,16 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
         <div className="g-arrows">
           <button className="g-rbtn" onClick={() => api.current.prev?.()} aria-label="Previous note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M19 12H5m6-6-6 6 6 6" /></svg></button>
           <button className="g-rbtn" onClick={() => api.current.next?.()} aria-label="Next note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></button>
+          <button className="g-rbtn" onClick={() => api.current.zoom?.(1.18)} aria-label="Zoom out" title="Zoom out"><ZoomOut size={20} /></button>
+          <button className="g-rbtn" onClick={() => api.current.zoom?.(1 / 1.18)} aria-label="Zoom in" title="Zoom in"><ZoomIn size={20} /></button>
           <button className={'g-rbtn' + (roomy ? ' on' : '')} onClick={() => api.current.look?.()} aria-pressed={roomy} aria-label={roomy ? 'Back to the notes' : 'See the whole room'} title={roomy ? 'Back to the notes' : 'See the whole room'}>{theme === 'ocean' ? <Fish size={20} /> : <TreeDeciduous size={20} />}</button>
         </div>
         <div className="g-toggle">{toggle}</div>
         <div className="g-cap">
+          {now && !roomy && <div className="g-now" aria-live="polite">
+            <small>{now.i + 1} / {now.of}</small><b>{now.n?.door ? THEMES[now.n.door].name + ' theme' : now.n?.title || 'A new page'}</b>
+            <button onClick={() => api.current.openNow?.()}>{now.n?.door ? 'Step in' : now.n ? 'Open' : 'Write'}</button>
+          </div>}
           <h1 className="g-headline"><span className="g-mask"><span>{headline}</span></span></h1>
           {notes.length > MAX && <p className="g-more">Showing your {MAX} latest notes. Switch to LIST to see all {notes.length}.</p>}
         </div>
