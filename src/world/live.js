@@ -4,7 +4,7 @@ import { createEngine, disposeWorld } from './engine'
 import { buildWorld } from './worlds'
 
 export function startLive(canvas, { still, onShown, onLost }) {
-  const E = createEngine(canvas, { still, budget: 620000, fps: 30, rest: true, onLost, onReady: w => onShown(w.key) }), kept = new Map()
+  const E = createEngine(canvas, { still, budget: 1100000, fps: 30, rest: true, onLost, onReady: w => onShown(w.key) }), kept = new Map()
   E.U.density = matchMedia('(pointer:coarse)').matches ? .7 : 1            // tablets and phones get lighter grass
   let want = ''
   return {

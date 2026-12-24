@@ -118,3 +118,12 @@ describe('eraser', () => {
     expect(cutText('# Title\n- item\nend', [[2, 7], [10, 14]])).toBe('\n\nend')
   })
 })
+
+describe('hostile content', () => {
+  it('refuses prototype tricks and unknown fields in imported notes', async () => {
+    const { safeParse, cleanNote, safeUrl } = await import('./safe.js')
+    const n = cleanNote(safeParse('{"id":"abcd1234","type":"doc","body":"hi","__proto__":{"admin":true},"extra":"<b>"}'))
+    expect(n.admin).toBeUndefined(); expect(n.extra).toBeUndefined(); expect({}.admin).toBeUndefined()
+    expect(safeUrl('javascript:alert(1)')).toBe(null); expect(safeUrl('data:text/html,x')).toBe(null)
+  })
+})

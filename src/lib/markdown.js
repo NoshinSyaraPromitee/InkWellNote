@@ -81,11 +81,11 @@ export function renderMarkdown(src, fileUrls = {}) {
 
 /** Standalone HTML for "Publish": everything escaped + sanitised, strict CSP inside the file. */
 export function publishHtml(title, md) {
-  const body = renderMarkdown(md).replace(/<iframe[\s\S]*?<\/iframe>/g, '')
+  const body = renderMarkdown(md).replace(/<iframe[\s\S]*?<\/iframe>/g, ''), maths = body.includes('class="katex')     // only maths needs the outside style sheet
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'${maths ? ' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net' : ''}; img-src data:">
 <title>${esc(title)}</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+${maths ? '<link rel="stylesheet" crossorigin="anonymous" integrity="sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">' : ''}
 <style>body{max-width:760px;margin:40px auto;padding:0 20px;font:17px/1.7 Georgia,serif;color:#2b2218;background:#f6eedb}h1,h2,h3{font-family:Georgia,serif}table{border-collapse:collapse}td,th{border:1px solid #c9b48a;padding:6px 10px}img,video{max-width:100%}code,pre{background:#efe3c6;padding:2px 5px;border-radius:4px}</style></head>
 <body><h1>${esc(title)}</h1>${body}</body></html>`
 }

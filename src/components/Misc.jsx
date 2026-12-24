@@ -137,6 +137,8 @@ export function SettingsView({ settings, setSettings, lockNow }) {
       <h3>Storage</h3>
       <button className="btn" onClick={async () => { const ok = await navigator.storage?.persist?.(); setMsg(ok ? 'Storage is persistent - the browser will not clear your notes.' : 'Browser declined persistent storage (install the app to improve this).') }}>Make storage persistent</button>
 
+      <h3>About</h3>
+      <p className="muted">Your notes stay encrypted on this device. <a href="/privacy.html" target="_blank" rel="noopener">Privacy and terms</a> &middot; <a href="/licenses.txt" target="_blank" rel="noopener">Open-source licences</a></p>
       <h3 className="danger-h">Erase this device</h3>
       <p className="muted">Deletes the vault, settings and offline cache from this device. Export a backup first if you want to keep anything.</p>
       <div className="row">

@@ -8,7 +8,7 @@ export const CSP = [
   "script-src 'self' 'wasm-unsafe-eval'",
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data: https:",
+  "img-src 'self' blob: data:",
   "media-src 'self' blob:",
   "font-src 'self' data:",
   "connect-src 'self' blob: data: https://huggingface.co https://*.hf.co",
@@ -48,7 +48,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,png,jpg,svg,woff,woff2,mjs}'],
         globIgnores: ['vendor/**'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/vendor\//, /^\/bg\//, /^\/downloads\//, /^\/\.well-known\//],
+        navigateFallbackDenylist: [/^\/privacy\.html$/, /^\/licenses\.txt$/, /^\/vendor\//, /^\/bg\//, /^\/downloads\//, /^\/\.well-known\//],
         runtimeCaching: [{
           urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/vendor/'),
           handler: 'CacheFirst',
@@ -84,6 +84,6 @@ export default defineConfig({
     })
   ],
   build: { chunkSizeWarningLimit: 2000, sourcemap: false },
-  server: { host: true, port: 5173 },
-  preview: { host: true, port: 4173, headers: SECURITY_HEADERS }
+  server: { host: '127.0.0.1', port: 5173 },
+  preview: { host: '127.0.0.1', port: 4173, headers: SECURITY_HEADERS }
 })

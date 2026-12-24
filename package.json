@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "vendor": "node scripts/copy-vendor.mjs",
-    "dev": "npm run vendor && vite --host",
+    "dev": "npm run vendor && vite",
     "build": "npm run vendor && vite build",
-    "preview": "vite preview --host",
+    "preview": "vite preview",
     "test": "vitest run"
   },
   "dependencies": {
@@ -37,7 +37,7 @@
     "lucide-react": "^1.0.0",
     "marked": "^18.0.0",
     "onnxruntime-common": "^1.31.0-dev.20260911-2a43ec07e",
-    "pdfjs-dist": "^5.6.0",
+    "pdfjs-dist": "^6.5.438",
     "perfect-freehand": "^1.2.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

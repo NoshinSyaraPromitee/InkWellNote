@@ -168,7 +168,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
   // one engine for the life of the gallery; rooms are swapped inside it
   const engine = useRef(null)
   useEffect(() => {
-    engine.current = createEngine(canvasRef.current, { budget: 900000, fps: 40, onLost: () => { setReady(''); onLost() }, onReady: w => setReady(w.room) })
+    engine.current = createEngine(canvasRef.current, { budget: 1400000, fps: 40, onLost: () => { setReady(''); onLost() }, onReady: w => setReady(w.room) })
     return () => { engine.current.stop(); engine.current = null }
   }, [])
 
