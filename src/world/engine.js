@@ -183,7 +183,9 @@ export function createEngine(canvas, { budget = 1100000, fps = 30, still = false
       try { await renderer.compileAsync(w.scene, w.camera) } catch { /* compiles on first use instead */ }
       renderer.setRenderTarget(null)
     },
-    pause(p) { on = !p; run() },
+    get camera() { return W?.camera },
+    get floats() { return !still && on && !dead ? W?.floats?.userData : null },      // what can be popped right now
+    pause(p) { on = !p; run() }, wake: run,
     stop() {
       dead = true; cancelAnimationFrame(raf); ro.disconnect(); removeEventListener('pointermove', move); canvas.removeEventListener('webglcontextlost', lost)
       for (const t of [A, B, R, F, G, ...mips, ...ups]) t.dispose()

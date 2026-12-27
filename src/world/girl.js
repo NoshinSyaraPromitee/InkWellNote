@@ -5,20 +5,10 @@ import { material } from './material'
 import { Kit } from './grammar'
 import { tree, scatter, falling, motes } from './plants'
 import { rng } from './textures'
-import { sheet, bowGeometry, heartGeometry, tulipGeometry, tubeGeometry, leafGeometry, lathe, canvasMap, heartPath, wallpaper, noteMap } from './props'
+import { floats, PINKS } from './floats'
+import { sheet, tulipGeometry, tubeGeometry, leafGeometry, lathe, canvasMap, heartPath, wallpaper, noteMap } from './props'
 
-export const PINKS = [0xf7b3c6, 0xf08fae, 0xfcd3de, 0xe8759b]
 export const satin = c => ({ color: c, roughness: .34, metalness: .12, rim: 1.6, side: THREE.DoubleSide, sss: 0xff9ab8 })
-/** Heart balloons drifting on their strings. */
-export function balloons(U, at, night, facing = () => 0) {
-  const g = new THREE.Group(), geo = heartGeometry(.3), str = new THREE.CylinderGeometry(.006, .006, 1.6, 4).translate(0, -1.3, 0)
-  at.forEach(([x, y, z, s], i) => {
-    const b = new THREE.Group(), m = new THREE.Mesh(geo, material(U, { color: PINKS[i % 4], roughness: .16, metalness: .25, rim: 1.4, emissive: PINKS[i % 4], emissiveIntensity: night ? .22 : .04 })); m.castShadow = true
-    b.add(m, new THREE.Mesh(str, material(U, { color: 0xffffff }))); b.scale.setScalar(s); b.userData.p = [x, y, z, facing(x, z)]; g.add(b)
-  })
-  g.userData.tick = t => g.children.forEach((b, i) => { const [x, y, z, yaw] = b.userData.p; b.position.set(x + Math.sin(t * .31 + i * 2) * .14, y + Math.sin(t * .47 + i * 1.7) * .16, z); b.rotation.set(0, yaw + Math.sin(t * .23 + i) * .45, Math.sin(t * .4 + i * 2) * .07) })
-  return g
-}
 
 export function* girlWorld(E, night) {
   const { U } = E, r = rng(23), Z = -5
@@ -94,7 +84,7 @@ export function* girlWorld(E, night) {
   for (const s of [-1, 1]) add(sheet((u, v) => [s * u * 1.15, .1 + .12 * Math.sin(u * Math.PI * .9) * (1 - u * .3), (v - .5) * -1.55], 16, 2), { color: 0xfff8f4, roughness: .9, side: THREE.DoubleSide }, [-.35, .02, 1.65], 1, [0, .12, 0])
   k.put('round', 'rose', [-.35, .06, 1.65], [2.45, .08, 1.7], { rot: [0, .12, 0] }); k.put('cyl', 'gold', [.35, .3, 1.75], [.07, 1.3, .07], { rot: [Math.PI / 2 - .06, .5, 0] }); k.put('heart', 'rose', [-.95, .27, 1.7], [.3, .3, .1], { rot: [-Math.PI / 2, 0, .1] })
   S.add(k.build()); yield
-  const bl = balloons(U, [[-6.9, 5.7, -2.2, .85], [-6.1, 6.7, -2.8, .7], [6.7, 6.2, -2, .9], [7.5, 5.2, -2.6, .75], [1.1, 4.7, -9, .7], [-1.2, 5.6, -10, .6]], night); S.add(bl); w.tick = t => bl.userData.tick(t)
+  w.float(floats(U, 'girl', [[-6.9, 5.7, -2.2, .85], [-6.1, 6.7, -2.8, .7], [6.7, 6.2, -2, .9], [7.5, 5.2, -2.6, .75], [1.1, 4.7, -9, .7], [-1.2, 5.6, -10, .6]], night))
   S.add(tree(U, { seed: 21, trunk: 1.3, crown: [.2, 3.6, .1], radii: [3, 1.8, 2.8], points: 420, at: [[-2.6, -1.6, -13, 1.5, 0], [4.2, -2, -16, 1.6, 2]], card: 'blossom', colors: [0xffffff, 0xffe4ec, 0xffcfdd], sss: 0xc88a9c, per: 3, size: .34, spread: .3, lean: .22 })); yield
   S.add(scatter(U, { count: 90, card: 'petal', flat: true, size: .16, colors: PINKS, place: q => [(q() - .5) * 13, .035, -2.5 + q() * 7] }))
   S.add(falling(U, { count: 50, card: 'petal', size: .13, colors: PINKS, area: [15, 9, 9], center: [0, 0, 0], sss: 0xff9ab4, speed: .3 }))

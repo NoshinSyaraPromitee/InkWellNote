@@ -19,6 +19,12 @@ export function startLive(canvas, { still, onShown, onLost }) {
       kept.delete(key); kept.set(key, w); E.show(w)
       for (const k of [...kept.keys()].slice(0, -2)) { disposeWorld(kept.get(k)); kept.delete(k) }
     },
+    /** Is there something to pop here? With `pop`, pops it. */
+    tap(x, y, pop) {
+      const f = E.floats, hit = f?.find(E.camera, canvas.getBoundingClientRect(), x, y)
+      if (hit && pop) { E.wake(); f.pop(hit, x, y) }
+      return !!hit
+    },
     pause: E.pause,
     stop() { want = ''; kept.forEach(disposeWorld); E.stop() }
   }

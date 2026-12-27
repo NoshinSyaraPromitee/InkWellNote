@@ -198,6 +198,5 @@
 .mode-dark.theme-girl .note-card:nth-child(n) .tag{background:rgba(255,255,255,.14)}
 
 /* ================= live scenes + your own clips (all themes) ================= */
-.live-scene,.bg-clip{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
-.mode-dark .bg.is-live,.mode-dark .bg.clip-dark{filter:none}
-.mode-dark .bg.has-clip:not(.clip-dark){filter:brightness(.45) saturate(.85)}
+.live-scene{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
+.mode-dark .bg.is-live{filter:none}

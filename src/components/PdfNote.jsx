@@ -43,10 +43,10 @@ export default function PdfNote({ note, update }) {
   const ann = note.pdf?.ann || {}
   const h = useStrokeHistory(ann, a => update(n => ({ pdf: { ...n.pdf, ann: a } })))
   useEffect(() => {
-    let alive = true
+    let alive = true, d0
     getFileBytes(note.pdf.fileId).then(b => b ? openPdf(b) : Promise.reject(new Error('PDF file missing')))
-      .then(d => alive && setDoc(d)).catch(e => setErr(e.message))
-    return () => { alive = false }
+      .then(d => { d0 = d; if (alive) setDoc(d); else d.loadingTask.destroy() }).catch(e => alive && setErr(e.message))
+    return () => { alive = false; d0?.loadingTask.destroy() }
   }, [note.pdf.fileId])
   return (
     <div className="pdf-note">

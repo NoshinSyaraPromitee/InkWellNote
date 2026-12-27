@@ -1,7 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Star, StarOff, Share2, Trash2, Download, Globe, CalendarDays, ArchiveRestore } from 'lucide-react'
 import { getNote, saveNote, deleteNote, trashNote, restoreNote } from '../lib/db'
 import { backlinks } from '../lib/text'
+import { cleanTag } from '../lib/safe'
+import { strokesToSvg } from './Ink'
 import { publishHtml } from '../lib/markdown'
 import { PaperDecor } from './Decor'
 import DocEditor from './DocEditor'
@@ -12,7 +14,7 @@ import PdfNote from './PdfNote'
 
 function TagEditor({ tags, onChange }) {
   const [v, setV] = useState('')
-  const add = () => { const t = v.trim().replace(/^#/, '').toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 40); if (t && !tags.includes(t)) onChange([...tags, t]); setV('') }
+  const add = () => { const t = cleanTag(v); if (t && !tags.includes(t)) onChange([...tags, t]); setV('') }
   return <div className="tags-edit">
     {tags.map(t => <span key={t} className="tag" onClick={() => onChange(tags.filter(x => x !== t))}>#{t} x</span>)}
     <input value={v} placeholder="+ tag" onChange={e => setV(e.target.value)} onKeyDown={e => (e.key === 'Enter' || e.key === ',') && (e.preventDefault(), add())} onBlur={add} />
@@ -33,7 +35,7 @@ function asMarkdown(n) {
       n.table.rows.map(r => `| ${cols.map(c => r.cells?.[c.id] ?? '').join(' | ')} |`).join('\n')
   }
   if (n.type === 'canvas') return n.board.items.map(i => '- ' + (i.text || i.title || i.url || '')).join('\n')
-  return [n.body || '', ...[...(n.boxes || [])].sort((a, b) => a.y - b.y).map(b => b.text)].filter(Boolean).join('\n\n')
+  return [n.body || '', ...[...(n.boxes || [])].sort((a, b) => a.y - b.y).map(b => b.text)].filter(Boolean).join('\n\n') || n.ocrText || ''             // a page of only handwriting shares what was read from it
 }
 
 export default function NoteView({ id, notes, notebooks, theme, close, openTitle, open }) {
@@ -44,6 +46,9 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
     addEventListener('inkwell-flush', now) // fired right before the app locks
     return () => { removeEventListener('inkwell-flush', now); now() }
   }, [])
+  useEffect(() => {                                                       // changed elsewhere (another window, or a title read from handwriting): show it, unless an edit here is waiting to be saved
+    const n = getNote(id); if (n && !timer.current && n.updated > (latest.current?.updated || 0)) { latest.current = n; setNote(n) }
+  }, [notes, id])
   const update = p => setNote(n => {
     const next = { ...n, ...(typeof p === 'function' ? p(n) : p) }
     latest.current = next
@@ -51,6 +56,7 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
     timer.current = setTimeout(() => { saveNote(latest.current); timer.current = null }, 400)
     return next
   })
+  const bl = useMemo(() => note ? backlinks(note, notes) : [], [note?.title, notes]) // eslint-disable-line -- reads every note, so not on every pen stroke
   if (!note) return <div className="hint">This note no longer exists.</div>
   const md = asMarkdown(note)
   const share = async () => {
@@ -61,8 +67,7 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
       else { await navigator.clipboard.writeText(text); alert('Copied as Markdown') }
     } catch (e) { /* cancelled */ }
   }
-  const publish = () => download(note.title + '.html', new Blob([publishHtml(note.title, md)], { type: 'text/html' }))
-  const bl = backlinks(note, notes)
+  const publish = () => download(note.title + '.html', new Blob([publishHtml(note.title, md, strokesToSvg(note.ink?.strokes || note.board?.strokes || []))], { type: 'text/html' }))
   const Editor = { doc: DocEditor, ink: DocEditor, canvas: CanvasBoard, kanban: Kanban, table: TableNote, pdf: PdfNote }[note.type] || DocEditor
   const wide = ['canvas', 'kanban', 'table'].includes(note.type)
   return (

@@ -127,3 +127,32 @@ describe('hostile content', () => {
     expect(safeUrl('javascript:alert(1)')).toBe(null); expect(safeUrl('data:text/html,x')).toBe(null)
   })
 })
+
+describe('nothing gets lost', () => {
+  const quiet = () => { globalThis.dispatchEvent ??= () => {} }
+  it('a save that is still waiting when the app locks never deletes the note', async () => {
+    quiet(); const { db } = await freshVault('correct horse battery staple')
+    const n = await db.createNote('doc', { title: 'Keep me' })
+    const saving = db.patchNote(n.id, { title: 'Keep me too' }); db.patchNote(n.id, { title: 'And me' }); db.lock()
+    await saving; await db.flush()
+    await db.unlock('correct horse battery staple')
+    expect(db.getNote(n.id)).toBeTruthy()
+  }, 30000)
+  it('deleting a folder moves its sub-folders up instead of hiding them', async () => {
+    const { db } = await freshVault('correct horse battery staple')
+    await db.addNotebook('Uni'); const uni = db.allData().notebooks[0]
+    await db.addNotebook('Maths', uni.id); await db.deleteNotebook(uni.id)
+    expect(db.allData().notebooks).toMatchObject([{ name: 'Maths', parentId: null }])
+  }, 30000)
+})
+
+it('uses the date on the clock, not the one in London', async () => {
+  const { dayOf } = await import('./db.js')
+  expect(dayOf(new Date(2026, 11, 28, 0, 30))).toBe('2026-12-28')
+})
+
+it('ignores blank checkboxes but still ticks the right one', async () => {
+  const { collectTasks, toggleMdTask } = await import('./text.js')
+  const body = '- [ ] \n- [ ] call home', [t, ...rest] = collectTasks([{ id: 'a', title: 'x', body }])
+  expect(rest).toEqual([]); expect(toggleMdTask(body, t.index)).toBe('- [ ] \n- [x] call home')
+})

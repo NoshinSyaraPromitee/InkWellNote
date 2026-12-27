@@ -5,7 +5,7 @@
    part i = the bytes of attachment i, AES-256-GCM (binary, no base64)
    Attachments are encrypted and read one at a time, so big recordings don't blow up memory.
    v2 (one encrypted JSON) and v1 (plain JSON) backups can still be imported. */
-import { allData, getFileBytes, importData, addFileBytes } from './db'
+import { allData, getFileBytes, importData, addFileBytes, today } from './db'
 import { ITER, rand, kdf, encBytes, decBytes, b64, unb64, gzip, gunzip, utf8, fromUtf8, aad } from './crypto'
 import { safeParse, isId, str, num } from './safe'
 
@@ -39,7 +39,7 @@ export async function exportBackup(password) {
   const { blob, notes } = await makeBackup(password)
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = `inkwell-backup-${new Date().toISOString().slice(0, 10)}.inkwell`
+  a.download = `inkwell-backup-${today()}.inkwell`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 3000)
   return notes

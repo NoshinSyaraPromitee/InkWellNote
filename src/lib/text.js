@@ -33,8 +33,8 @@ export function collectTasks(notes) {
         const m = line.match(/^\s*[-*] \[( |x|X)\] (.*)$/)
         if (!m) return
         const due = (m[2].match(/@(\d{4}-\d{2}-\d{2})/) || [])[1] || null
-        out.push({ key: n.id + ':' + idx, noteId: n.id, noteTitle: n.title, kind: 'md', index: idx++,
-          done: m[1] !== ' ', text: m[2].replace(/@\d{4}-\d{2}-\d{2}/, '').trim(), due })
+        const text = m[2].replace(/@\d{4}-\d{2}-\d{2}/, '').trim(), index = idx++
+        if (text || due) out.push({ key: n.id + ':' + index, noteId: n.id, noteTitle: n.title, kind: 'md', index, done: m[1] !== ' ', text, due })      // blank boxes from templates are not tasks
       })
     }
     if (n.kanban) {

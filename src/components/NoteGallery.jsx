@@ -251,8 +251,10 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
     const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
     function pick(cx, cy) {
       const r = wrap.getBoundingClientRect(); ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera)
-      const hit = ray.intersectObjects(frames.map(f => f.print), false)[0]; return hit ? hit.object.userData.slot : -1
+      const hit = ray.intersectObjects(frames.map(f => f.print), false)[0]; behind = hit ? hit.distance : Infinity; return hit ? hit.object.userData.slot : -1
     }
+    let behind = Infinity                                                  // how far away the page under the pointer is
+    const floatAt = (x, y) => W.floats.userData.find(camera, canvas.getBoundingClientRect(), x, y, behind)
     function projectSlot(s) {
       const f = frames[s]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
       for (const px of [-PW / 2, PW / 2]) for (const py of [PY - PH / 2, PY + PH / 2]) { tmpV.set(px, py, .08); f.group.localToWorld(tmpV); tmpV.project(camera); const sx = (tmpV.x + 1) / 2 * size.w, sy = (1 - tmpV.y) / 2 * size.h; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy) }
@@ -288,7 +290,8 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
       fingers.delete(e.pointerId)
       if (!drag || drag.id !== e.pointerId) return
       const wasDrag = drag.moved; drag = null; wrap.classList.remove('dragging'); if (wasDrag) return
-      const s = pick(e.clientX, e.clientY)
+      const s = pick(e.clientX, e.clientY), f = floatAt(e.clientX, e.clientY)
+      if (f) { W.floats.userData.pop(f, e.clientX, e.clientY); return }
       if (st.mode === 'walk' && s >= 0) focusSlot(s)
       else if (st.mode === 'focus') { if (s === st.focusSlot) openSlot(s); else if (s >= 0) focusSlot(s); else stepBack() }
     }
@@ -331,7 +334,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
         pill.classList.toggle('on', !over || pick(pointer.x, pointer.y) === st.focusSlot)
         pill.style.transform = over ? `translate(${pointer.x - r.left}px,${pointer.y - r.top}px) translate(-50%,-50%)` : `translate(${q.x + q.w / 2}px,${q.y + q.h * .8}px) translate(-50%,-50%)`
       } else pill?.classList.remove('on')
-      if (fine && st.mode === 'walk' && !drag && pointer.x >= 0) canvas.style.cursor = pick(pointer.x, pointer.y) >= 0 ? 'pointer' : ''
+      if (fine && st.mode === 'walk' && !drag && pointer.x >= 0) canvas.style.cursor = pick(pointer.x, pointer.y) >= 0 || floatAt(pointer.x, pointer.y) ? 'pointer' : ''
     }
     hang(latest.current.list, latest.current.P)
     return () => {

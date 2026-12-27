@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Bell } from 'lucide-react'
-import { getNote, saveNote, today, useVault } from '../lib/db'
+import { getNote, saveNote, today, dayOf, useVault } from '../lib/db'
 import { outLinks, collectTasks, toggleMdTask, noteText, snippet, dueWords } from '../lib/text'
 
 /* ---------------- Graph ---------------- */
@@ -100,11 +100,10 @@ export function CalendarView({ notes, open, createDaily }) {
   const [cur, setCur] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const [day, setDay] = useState(today())
   const tasks = collectTasks(notes)
-  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   const start = new Date(cur); start.setDate(1 - ((cur.getDay() + 6) % 7))
   const cells = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d })
   const onDay = d => ({
-    notes: notes.filter(n => n.date === d || (!n.date && iso(new Date(n.created)) === d)),
+    notes: notes.filter(n => n.date === d || (!n.date && dayOf(new Date(n.created)) === d)),
     tasks: tasks.filter(t => t.due === d)
   })
   const sel = onDay(day)
@@ -117,7 +116,7 @@ export function CalendarView({ notes, open, createDaily }) {
       </div>
       <div className="cal-grid">
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <b key={d}>{d}</b>)}
-        {cells.map(d => { const k = iso(d), o = onDay(k)
+        {cells.map(d => { const k = dayOf(d), o = onDay(k)
           return <button key={k} className={`cal-cell${d.getMonth() !== cur.getMonth() ? ' out' : ''}${k === today() ? ' today' : ''}${k === day ? ' sel' : ''}`} onClick={() => setDay(k)}>
             <span>{d.getDate()}</span>
             {o.notes.length > 0 && <i className="dot n">{o.notes.length}</i>}

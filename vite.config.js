@@ -49,7 +49,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,png,jpg,svg,woff,woff2,mjs}'],
         globIgnores: ['vendor/**'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/privacy\.html$/, /^\/licenses\.txt$/, /^\/vendor\//, /^\/bg\//, /^\/downloads\//, /^\/\.well-known\//],
+        navigateFallbackDenylist: [/^\/privacy\.html$/, /^\/licenses\.txt$/, /^\/vendor\//, /^\/downloads\//, /^\/\.well-known\//],
         runtimeCaching: [{
           urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/vendor/'),
           handler: 'CacheFirst',

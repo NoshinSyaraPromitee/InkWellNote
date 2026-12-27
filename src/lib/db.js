@@ -13,11 +13,23 @@ export const uid = () => {
   const b = crypto.getRandomValues(new Uint8Array(10))
   return Array.from(b, x => (x % 36).toString(36)).join('') + Date.now().toString(36).slice(-4)
 }
-export const today = () => new Date().toISOString().slice(0, 10)
+/** A date as 2026-12-28 on the user's own clock (not UTC, which is still yesterday in the early morning in Asia). */
+export const dayOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const today = () => dayOf()
 
 /* ---------------- in-memory state ---------------- */
 let key = null
 const S = { notes: new Map(), notebooks: new Map(), files: new Map() }
+const STORE = { note: { table: 'notes', map: S.notes }, notebook: { table: 'notebooks', map: S.notebooks }, file: { table: 'files', map: S.files } }
+/** Decrypts one stored record into memory. False if it can't be read. */
+async function readIn(kind, r) {
+  try {
+    const v = await decJSON(key, kind === 'file' ? r.m : r, aad(kind === 'file' ? 'filemeta' : kind, r.id))
+    const x = kind === 'note' ? cleanNote(v) : kind === 'notebook' ? cleanNotebook(v) : { ...v, id: r.id, noteId: r.noteId }
+    if (x && key) STORE[kind].map.set(x.id, x)
+    return true
+  } catch { return false }
+}
 let snap = null
 const subs = new Set()
 const emit = () => { snap = null; subs.forEach(f => f()) }
@@ -37,15 +49,22 @@ const warn = message => { try { dispatchEvent(new CustomEvent('inkwell-warning',
 
 /* ---------------- serialised encrypted writes ---------------- */
 const chains = new Map(), pending = new Set()
+/* The app can be open twice (a browser tab and the installed app). Each tells the other what it saved, so neither writes an old copy back. */
+const bus = globalThis.BroadcastChannel ? new BroadcastChannel('inkwell') : null
+if (bus) bus.onmessage = async ({ data: [kind, id] }) => {
+  if (!key) return
+  const r = await idb[STORE[kind].table].get(id).catch(() => null)
+  if (r && !(await readIn(kind, r))) return
+  if (!r) STORE[kind].map.delete(id)
+  emit()
+}
 function schedule(kind, id) {
   const k = kind + id
   const p = (chains.get(k) || Promise.resolve()).then(async () => {
-    const table = idb[kind === 'note' ? 'notes' : 'notebooks']
-    const map = kind === 'note' ? S.notes : S.notebooks
-    const cur = map.get(id)
-    if (!cur) return table.delete(id)
-    if (!key) throw new Error('Vault is locked')
-    await table.put({ id, ...(await encJSON(key, cur, aad(kind, id))) })
+    if (!key) throw new Error('Vault is locked')                         // checked first: a locked vault is empty, which must never look like a deleted note
+    const table = idb[STORE[kind].table], cur = STORE[kind].map.get(id)
+    await (cur ? table.put({ id, ...(await encJSON(key, cur, aad(kind, id))) }) : table.delete(id))
+    bus?.postMessage([kind, id])
   }).catch(e => { console.error('save failed', e); warn(/quota/i.test(String(e?.name) + e?.message) ? "Couldn't save your last change: this device is out of space. Free some up, then keep writing." : "Couldn't save your last change. Export a backup to keep your notes safe.") })
   chains.set(k, p); pending.add(p); p.finally(() => pending.delete(p))
   return p
@@ -122,15 +141,7 @@ export async function eraseEverything() {
 async function loadAll() {
   S.notes.clear(); S.notebooks.clear(); S.files.clear()
   let bad = 0                                  // unreadable records stay in storage untouched, but the user is told
-  for (const r of await idb.notes.toArray()) {
-    try { const n = cleanNote(await decJSON(key, r, aad('note', r.id))); if (n) S.notes.set(n.id, n) } catch { bad++ }
-  }
-  for (const r of await idb.notebooks.toArray()) {
-    try { const b = cleanNotebook(await decJSON(key, r, aad('notebook', r.id))); if (b) S.notebooks.set(b.id, b) } catch { bad++ }
-  }
-  for (const r of await idb.files.toArray()) {
-    try { const m = await decJSON(key, r.m, aad('filemeta', r.id)); S.files.set(r.id, { ...m, id: r.id, noteId: r.noteId }) } catch { bad++ }
-  }
+  for (const kind in STORE) for (const r of await idb[STORE[kind].table].toArray()) if (!(await readIn(kind, r))) bad++
   emit()
   if (bad) warn(`${bad} saved item${bad > 1 ? 's' : ''} could not be decrypted and ${bad > 1 ? 'are' : 'is'} hidden. Nothing was deleted - export a backup before changing anything.`)
 }
@@ -169,6 +180,7 @@ export function blankNote(type = 'doc', extra = {}) {
   return { ...base, ...extra }
 }
 export function saveNote(note) {
+  if (!key) return Promise.resolve()                                     // locked meanwhile: keep nothing readable in memory
   const n = { ...note, updated: Date.now() }
   S.notes.set(n.id, n); emit()
   return schedule('note', n.id)
@@ -192,8 +204,10 @@ export function updateNotebook(id, patch) {
   const b = S.notebooks.get(id); if (!b) return
   S.notebooks.set(id, cleanNotebook({ ...b, ...patch })); emit(); return schedule('notebook', id)
 }
-export async function deleteNotebook(id) {
+export async function deleteNotebook(id) {                                // what was inside moves up one level, so no folder or note is stranded
+  const up = S.notebooks.get(id)?.parentId || null
   S.notebooks.delete(id); emit(); await schedule('notebook', id)
+  for (const b of [...S.notebooks.values()]) if (b.parentId === id) updateNotebook(b.id, { parentId: up })
   for (const n of [...S.notes.values()]) if (n.notebookId === id) saveNote({ ...n, notebookId: null })
 }
 
@@ -203,7 +217,7 @@ async function putFile(id, noteId, bytes, meta) {
   const m = await encJSON(key, meta, aad('filemeta', id))
   const b = await encBytes(key, bytes, aad('file', id))
   await idb.files.put({ id, noteId, m, b })
-  S.files.set(id, { ...meta, id, noteId }); emit()
+  S.files.set(id, { ...meta, id, noteId }); emit(); bus?.postMessage(['file', id])
   return S.files.get(id)
 }
 export async function addFile(noteId, blob, name, extra = {}) {

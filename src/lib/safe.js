@@ -73,12 +73,14 @@ function pdf(p) {
   return { fileId: id(p.fileId), pages: num(p.pages), text: str(p.text, 3_000_000), ann }
 }
 
+export const cleanTag = t => str(t, 60).trim().toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 40)
+
 export function cleanNote(n) {
   if (!n || typeof n !== 'object' || !isId(n.id)) return null
   const type = oneOf(n.type, TYPES, 'doc')
   const out = {
     id: n.id, type, title: str(n.title, 300) || 'Untitled', body: str(n.body, 3_000_000),
-    tags: arr(n.tags, 40, t => str(t, 40).toLowerCase().replace(/[^\p{L}\p{N}_-]/gu, '') || null),
+    tags: arr(n.tags, 40, t => cleanTag(t) || null),
     notebookId: id(n.notebookId), pinned: n.pinned ? 1 : 0, created: num(n.created, Date.now()),
     updated: num(n.updated, Date.now()), date: date(n.date), trashed: num(n.trashed, 0), ocrText: str(n.ocrText, 1_000_000)
   }
@@ -132,5 +134,3 @@ export async function prepareFile(blob) {
   if (type === 'image/svg+xml') bytes = new TextEncoder().encode(sanitizeSvg(new TextDecoder().decode(bytes)))
   return { bytes, type }
 }
-
-export const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))

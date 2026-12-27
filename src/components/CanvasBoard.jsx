@@ -23,7 +23,7 @@ export default function CanvasBoard({ note, update }) {
   const fileUrls = useFileUrls(note.id)
   const viewRef = useRef(view); viewRef.current = view
 
-  useEffect(() => { const id = setTimeout(() => setBoard({ view }), 400); return () => clearTimeout(id) }, [view]) // eslint-disable-line
+  useEffect(() => { if (view === board.view) return; const id = setTimeout(() => setBoard({ view }), 400); return () => clearTimeout(id) }, [view]) // eslint-disable-line
 
   const toWorld = (cx, cy) => {
     const r = wrap.current.getBoundingClientRect(), v = viewRef.current

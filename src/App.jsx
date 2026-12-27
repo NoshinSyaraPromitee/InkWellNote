@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
-import { useVault, createNote, addFile, updateFileMeta, getFileBytes, today, uid, vaultExists, isUnlocked, lock, flush } from './lib/db'
+import { useVault, createNote, getNote, patchNote, addFile, updateFileMeta, today, uid, vaultExists, isUnlocked, lock, flush } from './lib/db'
 import { openPdf, pdfText } from './lib/pdf'
 import { ocrImage } from './lib/ocr'
 import { loader } from './lib/loader'
@@ -10,10 +10,13 @@ import { Header, BottomBar, NoteGrid, NoteList, EmptyState, TemplatePicker, View
 import NoteView from './components/NoteView'
 import { nextPage } from './components/DocEditor'
 import { GraphView, TasksView, CalendarView, SearchView } from './components/Views'
-import { QuickCapture, SettingsView } from './components/Misc'
+import { SettingsView } from './components/Misc'
+import QuickCapture from './components/QuickCapture'
 import { penState } from './components/Ink'
+import { recording } from './components/Media'
 import Gate from './components/Gate'
 import PaperLoader from './components/PaperLoader'
+import PopScore from './components/PopScore'
 
 const NoteGallery = lazy(() => import('./components/NoteGallery'))
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -60,6 +63,7 @@ export default function App() {
   useEffect(() => { if (!introDone) { const t = setTimeout(() => setIntroDone(true), 1300); return () => clearTimeout(t) } }, [introDone])
 
   const lockNow = async () => {
+    await recording.stop?.()                                             // end and keep a running recording first
     dispatchEvent(new Event('inkwell-flush'))
     await flush()
     lock(); setLeaving(false); setUnlocked(false); setHasVault(true)
@@ -73,11 +77,11 @@ export default function App() {
     const poke = () => { lastActive = Date.now() }
     const evs = ['pointerdown', 'keydown', 'wheel', 'touchstart']
     evs.forEach(e => addEventListener(e, poke, { passive: true }))
-    const iv = setInterval(() => { if (settings.autoLock > 0 && Date.now() - lastActive > settings.autoLock * 60000) lockNow() }, 10000)
+    const iv = setInterval(() => { if (settings.autoLock > 0 && !recording.on && Date.now() - lastActive > settings.autoLock * 60000) lockNow() }, 10000)
     const vis = () => {
       document.documentElement.classList.toggle('privacy-blur', document.hidden && settings.blurOnHide)
-      if (document.hidden) { hiddenAt = Date.now(); if (settings.lockOnHide) lockNow() }
-      else if (hiddenAt && settings.autoLock > 0 && Date.now() - hiddenAt > settings.autoLock * 60000) lockNow()
+      if (document.hidden) { hiddenAt = Date.now(); dispatchEvent(new CustomEvent('inkwell-flush', { detail: 'hidden' })); if (settings.lockOnHide && !recording.on) lockNow() }      // Android may close a hidden app at any moment
+      else if (hiddenAt && !recording.on && settings.autoLock > 0 && Date.now() - hiddenAt > settings.autoLock * 60000) lockNow()
     }
     document.addEventListener('visibilitychange', vis)
     return () => { evs.forEach(e => removeEventListener(e, poke)); clearInterval(iv); document.removeEventListener('visibilitychange', vis) }
@@ -95,6 +99,7 @@ export default function App() {
       ready={introDone} leaving={unlocked && leaving} onUnlocked={onUnlocked} />}
     {warning && <div className="warn-banner" role="alert"><span>{warning}</span><button onClick={() => setWarning('')} aria-label="Dismiss">OK</button></div>}
     <PaperLoader />
+    <PopScore />
   </>
 }
 
@@ -124,6 +129,7 @@ function Main({ settings, setSettings, lockNow, entry }) {
   const closeNote = () => history.back()
   useEffect(() => {
     const onPop = e => { if (e.state?.id) { setNoteId(e.state.id); setView('note') } else { setNoteId(null); setView('home') } }
+    if (history.state?.id) history.replaceState(null, '')               // left over from before the app locked; Back would seem dead
     addEventListener('popstate', onPop)
     return () => removeEventListener('popstate', onPop)
   }, [])
@@ -138,11 +144,17 @@ function Main({ settings, setSettings, lockNow, entry }) {
     if (n) open(n.id)
     else if (confirm(`Create note "${title.slice(0, 120)}"?`)) make('doc', { title: title.slice(0, 300) })
   }
-  const quickSave = async text => {
+  const quickSave = async (text, strokes = [], pad) => {
     setQuick(null)
-    if (!text.trim()) return
-    const first = text.split('\n')[0].replace(/^- \[ \] /, '').slice(0, 50)
-    await createNote('doc', { title: first || 'Quick note', body: text, tags: ['quick'] })
+    const body = text.replace(/(\n?- \[ \] )+$/, '').trimEnd()
+    if (!body && !strokes.length) return
+    const first = body.split('\n')[0].replace(/^- \[ \] /, '').slice(0, 50), title = first || 'Quick note'
+    const down = body ? body.split('\n').reduce((a, l) => a + Math.ceil((l.length + 1) / (pad ? pad.w / 11 : 60)) * 40, 40) : 0      // ink goes below any typed text
+    const n = await createNote('doc', { title, body, tags: ['quick'], ...(strokes.length && { ink: { paper: 'lines', w: pad.w, strokes: strokes.map(s => ({ ...s, pts: s.pts.map(([x, y, p]) => [x, y + down, p]) })) } }) })
+    if (!strokes.length) return
+    // saved already; now read it quietly so the note gets a real title and can be found by search
+    const read = await import('./lib/ocr').then(m => m.recognizeStrokes(strokes)).then(t => t.trim(), () => '')
+    if (read) patchNote(n.id, { ocrText: read, ...(!first && getNote(n.id)?.title === title && { title: read.split('\n')[0].slice(0, 50) }) })
   }
 
   // share target + home-screen shortcuts (handled once, after unlocking)
@@ -171,18 +183,14 @@ function Main({ settings, setSettings, lockNow, entry }) {
     make(t.type, t.make ? t.make() : {})
   }
   const importPdf = file => loader.run('Opening your PDF', async () => {
-    const id = uid()
-    const f = await addFile(id, file, file.name)
-    if (f.type !== 'application/pdf') throw new Error('That file is not a PDF.')
-    const doc = await openPdf(await getFileBytes(f.id))
-    const text = await pdfText(doc)
+    const doc = await openPdf(file), text = await pdfText(doc)             // opened before saving, so a broken or locked PDF leaves nothing behind
+    const id = uid(), f = await addFile(id, file, file.name)
     await createNote('pdf', { id, title: file.name.replace(/\.pdf$/i, '').slice(0, 200), pdf: { fileId: f.id, pages: doc.numPages, text, ann: {} }, tags: ['pdf'] })
     open(id)
   }).catch(e => alert('Could not import PDF: ' + e.message))
   const importScan = file => loader.run('Scanning your page', async () => {
-    const id = uid()
-    const f = await addFile(id, file, 'scan-' + today())
-    if (!f.type.startsWith('image/')) throw new Error('That file is not an image.')
+    if (!file.type.startsWith('image/')) throw new Error('That file is not an image.')
+    const id = uid(), f = await addFile(id, file, 'scan-' + today())
     const text = await ocrImage(file).catch(() => '')
     await updateFileMeta(f.id, { text })
     await createNote('doc', { id, title: 'Scan ' + today(), body: `![[file:${f.id}|scan]]\n\n**Scanned text:**\n${text}`, ocrText: text, tags: ['scan'] })
@@ -256,7 +264,7 @@ function Main({ settings, setSettings, lockNow, entry }) {
       <BottomBar theme={theme} mode={settings.mode} view={view} setView={setView} filter={filter} setFilter={setFilter} notebooks={notebooks} tagCounts={tagCounts} counts={counts}
         open={menu} setOpen={setMenu} onNew={() => setPicker(true)} onQuick={() => setQuick({})} mini={view === 'note' && !!noteId} />
       {picker && <TemplatePicker onPick={pick} onClose={() => setPicker(false)} />}
-      {quick && <QuickCapture initialChecklist={quick.checklist} onSave={quickSave} onClose={() => setQuick(null)} />}
+      {quick && <QuickCapture dark={settings.mode === 'dark'} initialChecklist={quick.checklist} onSave={quickSave} onClose={() => setQuick(null)} />}
       <input ref={pdfInput} type="file" accept="application/pdf" hidden onChange={e => { e.target.files[0] && importPdf(e.target.files[0]); e.target.value = '' }} />
       <input ref={scanInput} type="file" accept="image/*" capture="environment" hidden onChange={e => { e.target.files[0] && importScan(e.target.files[0]); e.target.value = '' }} />
     </div>)

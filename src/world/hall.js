@@ -8,7 +8,8 @@ import { Kit, bookWall } from './grammar'
 import { tree, grass, scatter, falling, motes } from './plants'
 import { rng } from './textures'
 import { wallpaper } from './props'
-import { balloons, satin, PINKS } from './girl'
+import { satin } from './girl'
+import { floats } from './floats'
 
 export const PRINT = { w: 1.36, h: 1.85, y: 1.95 }
 const TAU = Math.PI * 2
@@ -74,9 +75,10 @@ export function* buildHall(E, theme, night, N) {
   const k = new Kit(U, {
     timber: wood('timber'), red: wood('red'), white: wood('white'), stone: { tex: 'stone', size: 1.5, lamps }, grey: wood('grey'), wood: wood('wood'), rock: { tex: 'rock', size: 1.2 },
     satin: { ...satin(0xf38fae), lamps }, gold: { color: girl ? 0xe0a08a : 0xb08038, metalness: 1, roughness: .3, lamps }, mat: { color: light ? 0xffffff : 0xefe4cc, roughness: .9, lamps }, bulb: { color: 0, emissive: L.lamp, emissiveIntensity: night ? 14 : 8, glow: true },
-    book: { tex: 'leather', size: .22, lamps }, lampion: { color: 0x1a0d06, emissive: theme === 'autumn' ? 0xff7a24 : 0xffa040, emissiveIntensity: night ? 6 : 3.4, roughness: .9, lamp: true, glow: true, rim: 0 },
+    book: { tex: 'leather', size: .22, lamps },
     shoji: { color: 0x3a2a18, emissive: 0xffc27a, emissiveIntensity: night ? 1.5 : .9, roughness: .9, glow: true }, pot: { color: girl ? 0xf3a0b8 : 0xb0603c, roughness: .8, lamps }
   })
+  const hung = []                                                        // lanterns on their hooks
   const at = (a, rad, y = 0) => { const f = new THREE.Matrix4(), p = V(rad * Math.cos(a), y, rad * Math.sin(a)); return f.makeBasis(V(-Math.sin(a), 0, Math.cos(a)), V(0, 1, 0), V(-Math.cos(a), 0, -Math.sin(a))).setPosition(p) }   // x along the wall, z into the room
   const green = [], { w: PW, h: PH, y: PY } = PRINT
   for (let s = 0; s < N; s++) {
@@ -92,7 +94,7 @@ export function* buildHall(E, theme, night, N) {
     else if (girl) {                                                      // a big satin bow over a pot of flowers
       Q('bow', 'satin', [0, 3.05, .2], [.78, .78, .78], { tint: s % 2 ? 0xffffff : 0xffd3de, vary: 0 }); Q('box', 'pot', [0, 1.02, .28], [.8, .28, .34]); Q('heart', 'gold', [0, 1.02, .46], [.2, .2, .12])
       for (let i = 0; i < 26; i++) green.push([V((r() - .5) * .8, 1.2 + r() * .32, .2 + r() * .22).applyMatrix4(g), 0])
-    } else if (theme === 'autumn') { Q('box', 'shoji', [0, 2.1, .03], [.86, 2.3, .03], { vary: 0 }); for (let i = 0; i < 4; i++) Q('box', 'timber', [-.43 + i * .287, 2.1, .06], [.035, 2.3, .05]); for (let i = 0; i < 6; i++) Q('box', 'timber', [0, .95 + i * .46, .06], [.9, .035, .05]); if (s % 2) { Q('paper', 'lampion', [0, 3.45, 1.7], [.4, .5, .4], { vary: 0 }); Q('cyl', 'timber', [0, 3.72, 1.7], [.17, .05, .17]); Q('cyl', 'timber', [0, 4.1, 1.7], [.014, .8, .014]) } }
+    } else if (theme === 'autumn') { Q('box', 'shoji', [0, 2.1, .03], [.86, 2.3, .03], { vary: 0 }); for (let i = 0; i < 4; i++) Q('box', 'timber', [-.43 + i * .287, 2.1, .06], [.035, 2.3, .05]); for (let i = 0; i < 6; i++) Q('box', 'timber', [0, .95 + i * .46, .06], [.9, .035, .05]); if (s % 2) { hung.push([...V(0, 3.45, 1.7).applyMatrix4(g).toArray(), .38, true]); Q('cyl', 'timber', [0, 4.1, 1.7], [.014, .8, .014]) } }
     else { for (let i = 0; i < 4; i++) Q('box', 'timber', [-.42 + i * .28, 2.2, .05], [.035, 2.6, .035]); for (let i = 0; i < 6; i++) Q('box', 'timber', [0, 1.1 + i * .46, .07], [.94, .03, .03]); Q('box', 'pot', [0, .98, .3], [1, .24, .32]); for (let i = 0; i < 42; i++) { const h = Math.pow(r(), .8); green.push([V((r() - .5) * (1.05 - h * .25), 1.1 + h * 2.35, .13 + r() * .1).applyMatrix4(g), h]) } }
     if (s % 4 === 3) yield
   }
@@ -123,9 +125,10 @@ export function* buildHall(E, theme, night, N) {
     S.add(scatter(U, { count: 520, card: theme === 'autumn' ? 'maple1' : 'petal', flat: true, size: theme === 'autumn' ? .17 : .1, colors: leaf[1], place: q => { const [x, z] = free(q); return [x, gh(x, z) + .03, z] } }))
     for (let i = 0; i < 16; i++) { const a = r() * TAU, d = RI * (.35 + r() * .5), s = .25 + r() * .6, x = Math.cos(a) * d, z = Math.sin(a) * d; k.put('rock', 'rock', [x, gh(x, z) + s * .1, z], [s * 1.3, s * .8, s], { rot: [r(), r() * 6, r()], vary: .4 }) }
     S.add(falling(U, { count: 90, card: theme === 'autumn' ? 'maple1' : 'petal', size: theme === 'autumn' ? .14 : .09, colors: leaf[1], area: [RI * 2, 5.4, RI * 2], sss: leaf[2], speed: .4 }))
-    if (girl) { const b = balloons(U, Array.from({ length: 14 }, (_, i) => { const a = i / 14 * TAU, d = RI * (.42 + r() * .42); return [Math.cos(a) * d, 2.9 + r() * 2.1, Math.sin(a) * d, .42 + r() * .3] }), night, (x, z) => Math.atan2(x, z)); S.add(b); w.tick = b.userData.tick }
-    else for (let i = 0; i < 16; i++) { const a = i / 16 * TAU + r() * .2, d = RI * (.45 + r() * .4), s = .24 + r() * .14, y = 2.6 + r() * 2.2; k.put('paper', 'lampion', [Math.cos(a) * d, y, Math.sin(a) * d], [s, s * 1.3, s], { vary: 0 }); for (const q of [-1, 1]) k.put('cyl', 'timber', [Math.cos(a) * d, y + q * s * .64, Math.sin(a) * d], [s * .4, .03, s * .4]) }
   }
+  // lanterns, bubbles or balloons to pop: some over the courtyard, some above the pages
+  const ringOf = (n, f) => Array.from({ length: n }, (_, i) => { const [d, y, z] = f(), a = (i + r() * .5) / n * TAU; return [Math.cos(a) * d, y, Math.sin(a) * d, z] }), big = girl ? 1.7 : theme === 'ocean' ? 1.4 : 1
+  w.float(floats(U, theme, [...ringOf(10, () => [RI * (.45 + r() * .4), 2.7 + r() * 2.1, (.26 + r() * .12) * big]), ...hung, ...ringOf(hung.length ? 0 : Math.round(N / 3), () => [RI + 2.4 + r() * .7, 3.7 + r() * .35, (.24 + r() * .06) * big])], night, { facing: (x, z) => Math.atan2(x, z) }))
   if (green.length) {
     let i = 0, j = 0; const place = () => { const [p] = green[i++ % green.length]; return [p.x, p.y, p.z] }, bloom = () => { const [p] = green[(j += 3) % green.length]; return [p.x, p.y, p.z, 1] }
     S.add(scatter(U, { count: green.length, card: 'leaf', size: .3, colors: [0x4f7c36, 0x64933f, 0x3f6b2f, 0x7fa84c], place, sss: 0x9cc860, wind: .012 }), scatter(U, { count: Math.round(green.length * .4), card: 'blossom', size: .17, seed: 3, colors: [0xffffff, 0xff9ab4, 0xffc8d6], place: bloom, sss: 0xffc0cc }))

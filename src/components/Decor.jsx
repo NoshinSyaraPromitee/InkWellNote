@@ -104,36 +104,9 @@ export function Constellation({ style }) {
     </svg>)
 }
 
-/* Your own looping clip wins if it exists: public/bg/<theme>.mp4 (and optionally <theme>-dark.mp4).
-   Otherwise the live WebGL scene for the theme is drawn. */
 let sceneOn = true                                                      // the gallery covers the scene, so it rests meanwhile
 addEventListener('inkwell-scene', e => { sceneOn = e.detail })
-const clipCache = new Map()
-async function findClip(name) {
-  if (clipCache.has(name)) return clipCache.get(name)
-  let found = null
-  for (const ext of ['mp4', 'webm']) {
-    try {
-      const r = await fetch(`/bg/${name}.${ext}`, { method: 'HEAD', cache: 'no-store' })
-      if (r.ok && (r.headers.get('content-type') || '').startsWith('video/')) { found = `/bg/${name}.${ext}`; break }
-    } catch { /* offline or missing */ }
-  }
-  clipCache.set(name, found); return found
-}
-
-function useClip(theme, dark) {
-  const [clip, setClip] = useState(null)
-  useEffect(() => {
-    let live = true; setClip(null)
-    ;(async () => {
-      const d = dark ? await findClip(theme + '-dark') : null
-      const c = d ? { src: d, dark: true } : (await findClip(theme)) ? { src: await findClip(theme), dark: false } : null
-      if (live) setClip(c)
-    })()
-    return () => { live = false }
-  }, [theme, dark])
-  return clip
-}
+const EMPTY = '.app,.frame,.body,.main,.split,.detail,.grid-wrap,.grid,.landing,.gate-shade,.gate-top,.gate-center'      // places where the scene shows through
 
 export const posterUrl = (theme, night) => `/scenes/${theme}${night ? '-dark' : ''}.jpg`
 
@@ -145,26 +118,21 @@ export function LiveScene({ theme, night, motion = true }) {
   useEffect(() => {
     let alive = true
     const pause = e => live.current?.pause(!e.detail)
-    addEventListener('inkwell-scene', pause)
+    const tap = e => { if (sceneOn && e.target.matches?.(EMPTY)) live.current?.tap(e.clientX, e.clientY, true) }
+    const hover = e => e.pointerType === 'mouse' && document.documentElement.classList.toggle('can-pop', !!(sceneOn && e.target.matches?.(EMPTY) && live.current?.tap(e.clientX, e.clientY)))
+    addEventListener('inkwell-scene', pause); addEventListener('click', tap); addEventListener('pointermove', hover)
     import('../world/live').then(({ startLive }) => {
       if (!alive) return
       live.current = startLive(ref.current, { still: !motion, onShown: k => alive && setShown(k), onLost: () => { if (alive) { setShown(''); if (run < 5) setTimeout(() => alive && setRun(run + 1), 700) } } }); live.current.show(...want.current); if (!sceneOn) live.current.pause(true)
     }).catch(e => console.warn('live scene unavailable, showing the poster', e))
-    return () => { alive = false; removeEventListener('inkwell-scene', pause); live.current?.stop(); live.current = null }
+    return () => { alive = false; removeEventListener('inkwell-scene', pause); removeEventListener('click', tap); removeEventListener('pointermove', hover); live.current?.stop(); live.current = null }
   }, [motion, run])
   useEffect(() => { const t = setTimeout(() => live.current?.show(theme, night), 120); return () => clearTimeout(t) }, [theme, night])   // picture first, then the moving scene
   return <><canvas key={run} ref={ref} className="live-scene" aria-hidden /><img className={'scene-poster' + (shown === key ? ' gone' : '')} src={posterUrl(theme, night)} alt="" aria-hidden /></>
 }
 
-export function Background({ theme, mode, motion = true }) {
-  const dark = mode === 'dark'
-  const clip = useClip(theme, dark)
-  if (clip) return (
-    <div className={'bg bg-' + theme + ' has-clip' + (clip.dark ? ' clip-dark' : '')} aria-hidden>
-      <video className="bg-clip" src={clip.src} autoPlay={motion} muted loop playsInline preload="auto" disablePictureInPicture />
-    </div>)
-  return <div className={'bg bg-' + theme + ' is-live'} aria-hidden><LiveScene key={motion ? 'live' : 'still'} theme={theme} night={dark} motion={motion} /></div>
-}
+export const Background = ({ theme, mode, motion = true }) =>
+  <div className={'bg bg-' + theme + ' is-live'} aria-hidden><LiveScene key={motion ? 'live' : 'still'} theme={theme} night={mode === 'dark'} motion={motion} /></div>
 
 export function PaperDecor({ theme }) {
   if (theme === 'library') return <>

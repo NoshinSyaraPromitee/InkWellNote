@@ -5,7 +5,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Bold, Italic, Heading1, Heading2, List, ListChecks, Table, Code, Sigma, Link2, Image, Mic, Square, AudioLines, Video, Eye, Type, Camera,
   Pen, Highlighter, Eraser, Undo2, Redo2, Lasso, WandSparkles, TextCursorInput, PenLine, Trash2, X, FileDown, GripVertical, Shapes } from 'lucide-react'
 import { renderMarkdown } from '../lib/markdown'
-import { addFile, updateFileMeta, uid } from '../lib/db'
+import { addFile, getNote, patchNote, updateFileMeta, uid } from '../lib/db'
 import { safeUrl } from '../lib/safe'
 import { toggleMdTask } from '../lib/text'
 import { toLatex, ocrImage } from '../lib/ocr'
@@ -138,7 +138,8 @@ export default function DocEditor({ note, update, openTitle }) {
   const insert = (before, after = '', ph = '') => { const e = ready(); if (!e) return update(n => ({ body: (n.body || '') + before + ph + after })); if (after || ph) e.wrap(before, after, ph); else e.insert(before) }
   const block = text => { const e = ready(); if (e) e.insertBlock(text.replace(/^\n+|\n+$/g, '')); else update(n => ({ body: (n.body || '') + '\n' + text })) }
   const line = p => { const e = ready(); if (e) e.line(p); else update(n => ({ body: (n.body || '') + '\n' + p })) }
-  const attach = async (blob, name) => { try { const f = await addFile(note.id, blob, name); block(`![[file:${f.id}|${mdText(f.name)}]]`); return f } catch (e) { alert(e.message); return null } }
+  const here = useRef(true); useEffect(() => { here.current = true; return () => { here.current = false } }, [])      // false once the note is closed, e.g. a recording that ends by leaving
+  const attach = async (blob, name) => { try { const f = await addFile(note.id, blob, name), md = `![[file:${f.id}|${mdText(f.name)}]]`; if (here.current) block(md); else patchNote(note.id, { body: (getNote(note.id)?.body || '') + '\n' + md }); return f } catch (e) { alert(e.message); return null } }
   const onFiles = async files => { for (const f of files) await attach(f, f.name) }
   const onScan = file => loader.run('Scanning your page', async () => {
     const f = await attach(file, file.name); if (!f) return

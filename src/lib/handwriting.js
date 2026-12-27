@@ -58,7 +58,7 @@ export function splitLines(strokes) {
   const kept = []
   for (const l of lines) {
     let best = null, d = Infinity
-    for (const k of kept) { const v = Math.abs(l.reduce((a, it) => a + away(k, it), 0) / l.length); if (v < d && (v < tall * 1.35 || (l.length < 4 && l.every(it => shares(k, it) > .3)))) { d = v; best = k } }
+    for (const k of kept) { const v = Math.abs(l.reduce((a, it) => a + away(k, it), 0) / l.length); if (v < d && (v < tall * 1.35 || (l.length < 4 && (l.every(it => shares(k, it) > .3) || (v < tall * 2.5 && l.every(it => it.h < tall * .7)))))) { d = v; best = k } }
     if (best) best.push(...l); else kept.push(l)
   }
   for (const it of items.filter(i => !isBig(i))) {                                             // dots, commas, accents

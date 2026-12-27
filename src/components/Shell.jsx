@@ -7,6 +7,7 @@ import { THEMES, tagColor } from '../lib/themes'
 import { TEMPLATES } from '../lib/templates'
 import { Stars, Pines, Gingham, Bow, CardDecor, SidebarDecor, Thumb, EmptyBook } from './Decor'
 import { noteText } from '../lib/text'
+import { cleanTag } from '../lib/safe'
 import InstallButton from './InstallButton'
 
 export const TYPE_ICON = { doc: FileText, ink: PenTool, canvas: Shapes, kanban: KIcon, table: Table2, pdf: FileType2, scan: ScanLine }
@@ -134,7 +135,7 @@ export function SelectBar({ sel, setSel, notes, notebooks, inTrash }) {
     <span className="grow" />
     {inTrash ? <button disabled={none} onClick={() => each(n => restoreNote(n.id))}><ArchiveRestore size={16} /> Restore</button> : <>
       <button disabled={none} onClick={() => each(n => patchNote(n.id, { pinned: pin ? 1 : 0 }))}><Star size={16} /> {pin || none ? 'Pin' : 'Unpin'}</button>
-      <button disabled={none} onClick={() => { const t = prompt('Tag to add')?.trim().replace(/^#/, '').slice(0, 40); if (t) each(n => patchNote(n.id, { tags: [...new Set([...(n.tags || []), t])] })) }}><Tag size={16} /> Tag</button>
+      <button disabled={none} onClick={() => { const t = cleanTag(prompt('Tag to add') || ''); if (t) each(n => patchNote(n.id, { tags: [...new Set([...(n.tags || []), t])] })) }}><Tag size={16} /> Tag</button>
       <select disabled={none} value="" title="Move to folder" onChange={e => { const v = e.target.value; each(n => patchNote(n.id, { notebookId: v === '-' ? null : v })) }}>
         <option value="" disabled>Move to...</option><option value="-">No folder</option>{notebooks.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
       </select></>}
@@ -194,7 +195,7 @@ export function NoteList({ theme, notes, open, activeId, onNew, title, toggle, n
           {sel && <Tick on={sel.has(n.id)} />}
           <div className="lc-body">
             <h3>{n.title || 'Untitled'} {n.pinned ? <Star size={16} className="star" /> : null}</h3>
-            <p>{preview(n) || 'Empty note'}</p>
+            <p>{preview(n) || n.ocrText?.slice(0, 140) || (n.ink?.strokes?.length ? 'Handwritten note' : 'Empty note')}</p>
             <div className="lc-foot">
               <CalendarDays size={15} /><span>{new Date(n.date || n.updated).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</span>
               <span className="grow" />{n.tags?.[0] && <TagPill tag={n.tags[0]} />}

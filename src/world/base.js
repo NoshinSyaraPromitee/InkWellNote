@@ -30,11 +30,12 @@ export function base(engine, o) {
   const look = { uSunDir: dir, uSunCol: sunCol, uFogCol: C(o.fog.color), uFogSun: C(o.fog.sun), uFog: new THREE.Vector3(...o.fog.shape), uRim: C(o.rim), ...o.film }
   const lamps = [], w = { scene, camera, sun, look, lens: o.lens, mirror: null, mirrorHide: [], envTarget: env }
   w.lamp = (x, y, z, color, power, dist = 9) => { const l = new THREE.PointLight(color, power, dist, 1.9); l.position.set(x, y, z); l.userData.p = power; lamps.push(l); scene.add(l); return l }
+  w.float = g => { w.floats = g; scene.add(g) }
   const eye = new THREE.Vector3(...o.eye), look3 = new THREE.Vector3(...o.look), side = new THREE.Vector3().subVectors(look3, eye).cross(new THREE.Vector3(0, 1, 0)).normalize()
   w.update = (t, p) => {                                                // slow crane move + pointer parallax
     camera.position.copy(eye).addScaledVector(side, Math.sin(t * .07) * (o.drift ?? .45) + p.x * .3); camera.position.y += Math.sin(t * .09 + 1) * .1 + p.y * .14
     camera.lookAt(look3.x + p.x * .15, look3.y + p.y * .08, look3.z)
-    lamps.forEach((l, i) => { l.intensity = l.userData.p * (.9 + .07 * Math.sin(t * 6.1 + i * 2) * Math.sin(t * 2.3 + i)) }); w.tick?.(t, p)
+    lamps.forEach((l, i) => { l.intensity = l.userData.p * (.9 + .07 * Math.sin(t * 6.1 + i * 2) * Math.sin(t * 2.3 + i)) }); w.floats?.userData.tick(t); w.tick?.(t, p)
   }
   w.finish = () => { scene.traverse(q => { if (q.isLight) q.layers.enableAll(); if (q.userData.noMirror) w.mirrorHide.push(q) }); return w }
   return w

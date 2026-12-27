@@ -6,6 +6,7 @@ import { water } from './water'
 import { Kit, cottage, pavilion, lighthouse, bookWall } from './grammar'
 import { tree, grass, scatter, conifers, falling, motes } from './plants'
 import { girlWorld } from './girl'
+import { floats } from './floats'
 import { fbm, mix, step2, rng, clamp } from './textures'
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
@@ -31,13 +32,12 @@ function* cottageWorld(E, night) {
   S.add(ground(material(U, { tex: 'moss', rim: .15 }), h, { tile: 2.4, center: [0, -8] })); yield
   S.add(ground(material(U, { tex: 'pebble', rim: 0 }), (x, z) => h(x, z) + .05 - step2(.9, 1.04, pond(x, z)) * .3, { size: 12, seg: 90, tile: 1.6, center: [px, pz], keep: (x, z) => pond(x, z) < 1.25 })); yield
   w.mirror = -.12; S.add(water(U, { geometry: new THREE.PlaneGeometry(13, 8, 1, 1).rotateX(-Math.PI / 2).translate(px, 0, pz), y: w.mirror, waves: .035, scale: 1.3, clarity: .75, foam: .035, deep: night ? 0x04141c : 0x123c36, shallow: 0x7fb79a, flow: [.05, .03] })); yield
-  const lampP = night ? 5 : 2.2
-  const k = new Kit(U, { ...WOODS, glass: glass(0xffa64a, night ? 5 : 2.4), trim: { color: 0xf1e7d2, roughness: .7 }, shutter: { tex: 'wood', size: .9, color: 0x8fb09a }, door: { tex: 'wood', size: 1, color: 0x7fa58c }, pot: { color: 0xa85a3a, roughness: .8 }, rock: { tex: 'rock', size: 1.1 }, lampion: paper(0xff9a3c, lampP) })
+  const k = new Kit(U, { ...WOODS, glass: glass(0xffa64a, night ? 5 : 2.4), trim: { color: 0xf1e7d2, roughness: .7 }, shutter: { tex: 'wood', size: .9, color: 0x8fb09a }, door: { tex: 'wood', size: 1, color: 0x7fa58c }, pot: { color: 0xa85a3a, roughness: .8 }, rock: { tex: 'rock', size: 1.1 } })
   const H = cottage(k, [4.9, .25, -5.2], -.42); yield
   const r = rng(8)
   for (let i = 0; i < 74; i++) { const a = i / 74 * 6.283 + r() * .1, s = .16 + Math.pow(r(), 2.4) * .62; let q = 1.02 + r() * .1; const x = px + Math.cos(a) * 4.6 * q, z = pz + Math.sin(a) * 2.5 * q; k.put('rock', 'rock', [x, h(x, z) + s * .12, z], [s * 1.3, s * .8, s], { rot: [r(), r() * 6, r()], vary: .35 }) }
   for (let i = 0; i < 9; i++) { const t = i / 8, x = mix(2.4, 4.0, t) + Math.sin(i) * .12, z = mix(.55, -2.6, t); k.put('rock', 'stone', [x, h(x, z) + .02, z], [.72, .14, .6], { rot: [0, i, 0] }) }
-  const post = (x, z, y = 1.75) => { const g = h(x, z); k.put('cyl', 'timber', [x, g + y / 2, z], [.08, y, .08]); k.put('box', 'timber', [x + .22, g + y - .06, z], [.62, .05, .05]); k.put('paper', 'lampion', [x + .46, g + y - .42, z], [.34, .42, .34], { vary: 0 }); k.put('cyl', 'timber', [x + .46, g + y - .2, z], [.15, .04, .15]); return [x + .46, g + y - .42, z] }
+  const post = (x, z, y = 1.75) => { const g = h(x, z); k.put('cyl', 'timber', [x, g + y / 2, z], [.08, y, .08]); k.put('box', 'timber', [x + .22, g + y - .06, z], [.62, .05, .05]); return [x + .46, g + y - .42, z] }
   const L1 = post(2.75, .3), L2 = post(-3.5, 1.05, 1.6)
   w.lamp(...L1, 0xff9b45, night ? 15 : 5, 8); w.lamp(...L2, 0xff9b45, night ? 13 : 4, 8); w.lamp(3.1, 1.8, -1.9, 0xffa654, night ? 14 : 4, 9)
   S.add(k.build()); yield
@@ -53,6 +53,7 @@ function* cottageWorld(E, night) {
   S.add(scatter(U, { count: 700, card: 'petal', flat: true, size: .075, seed: 4, colors: [0xffd5e0, 0xffc0d2, 0xffecf1], place: q => { const a = q() * 7, d = Math.sqrt(q()) * 4.4, x = -3.6 + Math.cos(a) * d, z = -1.2 + Math.sin(a) * d; return pond(x, z) > 1.05 ? [x, h(x, z) + .05, z] : [x, w.mirror + .015, z] } }))
   S.add(falling(U, { count: 190, card: 'petal', size: .085, colors: [0xffe0e9, 0xffc6d6, 0xffffff], area: [15, 6.2, 13], center: [-1, 0, 2], sss: 0xffb0c6, speed: .42 }))
   S.add(motes(U, night ? { count: 130, color: [1.6, 2.6, .5], area: [15, 2.6, 13], center: [0, .2, 1], size: 9, blink: true } : { count: 150, color: [.5, .4, .24], area: [14, 5, 12], center: [0, 0, 3], size: 3 }))
+  w.float(floats(U, 'cottage', [[...L1, .33, true], [...L2, .33, true], [-2.2, 4.3, 1.5, .42], [2.3, 4.7, -.5, .4], [-5.4, 5.2, -3, .5], [5.6, 5.1, 0, .42], [.4, 5.9, -5, .5], [-6.2, 2.7, 2, .34], [7.2, 3.2, 1, .36], [3.4, 3.3, 3.6, .26]], night, { grow: true }))
   return w.finish()
 }
 
@@ -72,17 +73,15 @@ function* autumnWorld(E, night) {
   S.add(ground(material(U, { tex: 'litter', rim: .2 }), h, { tile: 2, center: [0, -8] })); yield
   S.add(ground(material(U, { tex: 'pebble', rim: 0 }), (x, z) => h(x, z) + .05 - step2(.8, 1.05, bed(x, z)) * .3, { size: 26, seg: 120, tile: 1.5, center: [0, -2], keep: (x, z) => bed(x, z) < 1.7 })); yield
   w.mirror = -.14; S.add(water(U, { geometry: new THREE.PlaneGeometry(9, 26, 1, 1).rotateX(-Math.PI / 2).translate(-1, 0, -2), y: w.mirror, waves: .06, scale: 1.7, clarity: .8, foam: .06, deep: night ? 0x0a1420 : 0x2a2f22, shallow: 0xa58f5c, flow: [.05, .5] })); yield
-  const p = night ? 6 : 3
-  const k = new Kit(U, { ...WOODS, glass: glass(0xff9a3c, night ? 4.5 : 2.2, .6), rock: { tex: 'rock', size: 1.2 }, lampion: paper(0xff7a24, p) })
+  const k = new Kit(U, { ...WOODS, glass: glass(0xff9a3c, night ? 4.5 : 2.2, .6), rock: { tex: 'rock', size: 1.2 } })
   k.hang = []; pavilion(k, [4, .35, -4.6], -.5, { size: 3.5, tiers: 2 }); yield
-  const lampion = (x, y, z, s = .36) => { k.put('paper', 'lampion', [x, y, z], [s, s * 1.2, s], { vary: 0 }); for (const d of [-1, 1]) k.put('cyl', 'timber', [x, y + d * s * .6, z], [s * .42, .045, s * .42]); k.put('box', 'gold', [x, y - s * .85, z], [.02, s * .5, .02]); k.put('cyl', 'timber', [x, y + s * .95, z], [.012, s * .7, .012]) }
-  k.hang.forEach(q => lampion(q.x, q.y - .45, q.z, .3))
+  const hung = k.hang.map(q => [q.x, q.y - .45, q.z, .3, true])
   const r = rng(14)
   for (let i = 0; i < 90; i++) { const z = 9 - r() * 20, sd = r() < .5 ? -1 : 1, x = cx(z) + sd * (1.05 + .25 * Math.sin(z * .9)) * (1.05 + r() * .35), s = .15 + Math.pow(r(), 2.6) * .8; k.put('rock', 'rock', [x, h(x, z) + s * .1, z], [s * 1.3, s * .8, s], { rot: [r(), r() * 6, r()], vary: .4 }) }
   for (let i = 0; i < 6; i++) { const z = 1.6 + Math.sin(i) * .15, x = cx(z) + (i - 2.5) * .62; k.put('rock', 'stone', [x, -.12, z], [.66, .3, .6], { rot: [0, i * 1.3, 0] }) }
   for (let i = 0; i < 10; i++) { const t = i / 9, x = mix(1.3, 3.1, t) + Math.sin(i * 1.7) * .1, z = mix(1.5, -1.8, t); k.put('rock', 'stone', [x, h(x, z) + .03, z], [.78, .16, .6], { rot: [0, i * .8, 0] }) }
   const A = [-4.4, 3.9, .6], Bp = [2.6, 4.2, -1.6]                       // a string of lanterns between the trees
-  for (let i = 1; i < 6; i++) { const t = i / 6; lampion(mix(A[0], Bp[0], t), mix(A[1], Bp[1], t) - Math.sin(t * Math.PI) * .95, mix(A[2], Bp[2], t), .33) }
+  for (let i = 1; i < 6; i++) { const t = i / 6; hung.push([mix(A[0], Bp[0], t), mix(A[1], Bp[1], t) - Math.sin(t * Math.PI) * .95, mix(A[2], Bp[2], t), .33, true]) }
   for (let i = 0; i < 24; i++) { const t = (i + .5) / 24, y = mix(A[1], Bp[1], t) - Math.sin(t * Math.PI) * .95 + .52; k.put('cyl', 'timber', [mix(A[0], Bp[0], t), y, mix(A[2], Bp[2], t)], [.014, .33, .014], { rot: [0, Math.atan2(-(Bp[2] - A[2]), Bp[0] - A[0]), Math.PI / 2 - Math.cos(t * Math.PI) * .4 + .04] }) }
   w.lamp(-1.2, 2.7, -.3, 0xff8a34, night ? 20 : 7, 9); w.lamp(4, 1.9, -4.4, 0xff9a40, night ? 24 : 9, 8); w.lamp(2, 2.2, -2.2, 0xff8a34, night ? 12 : 4, 7)
   S.add(k.build()); yield
@@ -96,6 +95,7 @@ function* autumnWorld(E, night) {
   S.add(scatter(U, { count: 2300, card: 'maple1', flat: true, size: .17, colors: [...reds, ...golds], place: q => { const z = 9.4 - Math.pow(q(), .8) * 15, x = (q() - .5) * (9 + (9 - z)); return bed(x, z) > 1.1 ? [x, h(x, z) + .035 + q() * .03, z] : q() < .12 && [x, w.mirror + .012, z] } }))
   S.add(falling(U, { count: 170, card: 'maple1', size: .15, colors: [...reds, ...golds], area: [16, 7, 14], center: [0, 0, 1.5], sss: 0xff8a30, speed: .55 }))
   S.add(motes(U, night ? { count: 80, color: [2.4, 1.5, .3], area: [14, 2.6, 12], center: [0, .2, 1], size: 8, blink: true } : { count: 170, color: [.8, .45, .16], area: [14, 5.5, 13], center: [0, 0, 2], size: 3 }))
+  w.float(floats(U, 'autumn', [...hung, [-2.6, 5.2, .5, .42], [1.6, 5.6, -3, .5], [-5.6, 4.1, 1.5, .4], [5.8, 4.9, .4, .42], [-.4, 6.5, -6, .55], [6.6, 2.9, 2, .34], [-6.4, 2.5, 2.6, .34], [3.2, 3.6, 3.4, .26]], night, { grow: true }))
   return w.finish()
 }
 
@@ -136,6 +136,7 @@ function* oceanWorld(E, night) {
     const beam = new THREE.Mesh(new THREE.ConeGeometry(2.6, 26, 28, 1, true).translate(0, -13, 0).rotateZ(Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'varying vec2 vU;varying vec3 vN,vP;void main(){vU=uv;vN=normalize(normalMatrix*normal);vec4 p=modelViewMatrix*vec4(position,1.);vP=p.xyz;gl_Position=projectionMatrix*p;}', fragmentShader: 'varying vec2 vU;varying vec3 vN,vP;void main(){float f=pow(abs(dot(normalize(vN),normalize(vP))),2.);gl_FragColor=vec4(vec3(1.,.82,.5)*f*pow(vU.y,2.5)*.5,1.);}' }))
     beam.position.set(HX, top + 6.2, HZ); beam.layers.set(1); beam.frustumCulled = false; S.add(beam); w.tick = t => { beam.rotation.y = t * .25 }
   }
+  w.float(floats(U, 'ocean', [[-3.6, 3.3, 3, .5], [-1.4, 4.7, .5, .62], [2.2, 4.1, 2.6, .44], [-6.4, 4.4, 0, .7], [4.8, 3.3, 3.8, .36], [-5.2, 2.2, 5, .34], [.6, 5.9, -2, .8], [-8.4, 5.8, -3, .9], [3.4, 5.4, .4, .5], [.8, 2.6, 6, .24]], night, { grow: true }))
   return w.finish()
 }
 
@@ -153,7 +154,7 @@ function* libraryWorld(E, night) {
   const fl = new THREE.Mesh(new THREE.PlaneGeometry(W2 * 2, L).rotateX(-Math.PI / 2), material(U, { tex: 'floor', mirror: true, rim: 0 })); fl.position.z = (Z0 + Z1) / 2; fl.receiveShadow = true
   const uv = fl.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * L / 2.6, uv.getX(i) * W2 * 2 / 2.6)
   S.add(fl); w.mirror = 0; w.mirrorHide.push(fl); yield
-  const k = new Kit(U, { ...WOODS, timber: { tex: 'timber', size: 1.8 }, book: { tex: 'leather', size: .22, rim: .5 }, pane: { color: 0x111111, metalness: .6, roughness: .5 }, globe: { color: 0x3d5a5c, roughness: .35 }, rug: { tex: 'leather', size: .5, color: 0x7a1f1c }, flame: { color: 0, emissive: 0xffa040, emissiveIntensity: 26, glow: true }, wax: { color: 0xf0e2c4, emissive: 0xff9a40, emissiveIntensity: .35, roughness: .5, glow: true }, lampion: paper(0xffa040, night ? 6 : 4) })
+  const k = new Kit(U, { ...WOODS, timber: { tex: 'timber', size: 1.8 }, book: { tex: 'leather', size: .22, rim: .5 }, pane: { color: 0x111111, metalness: .6, roughness: .5 }, globe: { color: 0x3d5a5c, roughness: .35 }, rug: { tex: 'leather', size: .5, color: 0x7a1f1c }, flame: { color: 0, emissive: 0xffa040, emissiveIntensity: 26, glow: true }, wax: { color: 0xf0e2c4, emissive: 0xff9a40, emissiveIntensity: .35, roughness: .5, glow: true } })
   for (const s of [-1, 1]) {
     const side = y => new THREE.Matrix4().makeRotationY(-s * Math.PI / 2).setPosition(s * W2, y, s > 0 ? Z0 : Z1)
     bookWall(k, side(0), L, 3.7); yield
@@ -186,7 +187,7 @@ function* libraryWorld(E, night) {
   }
   const gx = -2.7, gz = -3.2; k.put('ball', 'globe', [gx, 1.2, gz], [1, 1, 1]); k.put('cyl', 'timber', [gx, .35, gz], [.12, .7, .12]); k.put('cyl', 'timber', [gx, .05, gz], [.7, .1, .7]); k.put('cyl', 'gold', [gx, 1.2, gz], [1.16, .035, 1.16], { rot: [.4, 0, 0] })
   k.put('box', 'rug', [0, .012, 2.2], [2.5, .02, 14]); for (const s of [-1, 1]) k.put('box', 'gold', [s * 1.13, .024, 2.2], [.05, .004, 14])
-  const lights = []; for (let i = 0; i < 15; i++) { const x = (r() - .5) * 6.4, z = 5 - r() * 15, y = 3.7 + r() * 2.8, s = .24 + r() * .12; k.put('paper', 'lampion', [x, y, z], [s, s * 1.3, s], { vary: 0 }); for (const d of [-1, 1]) k.put('cyl', 'timber', [x, y + d * s * .64, z], [s * .4, .03, s * .4]); lights.push([x, y, z]) }
+  w.float(floats(U, 'library', Array.from({ length: 15 }, () => { const x = (r() - .5) * 6.4, z = 5 - r() * 15, y = 3.7 + r() * 2.8; return [x, y, z, .24 + r() * .12] }), night))
   w.lamp(-3, 1.5, 1, 0xff9a44, 13, 7); w.lamp(1.9, 1.5, -.8, 0xff9a44, 13, 7); w.lamp(0, 4.6, -1.5, 0xffa656, 34, 13); w.lamp(0, 3.4, 5.5, 0xffa656, 18, 10)
   S.add(k.build()); yield
   S.add(tree(U, { seed: 61, trunk: 1.3, crown: [.1, 3.5, .2], radii: [2.5, 1.5, 2.1], points: 480, at: [[0, .45, -6.2, 1, 0]], card: 'leaf', colors: [0xf2b63a, 0xe89a2a, 0xffd36a, 0xd98a24], sss: 0xc08030, per: 3, size: .3, spread: .26, lean: .2 })); yield

@@ -1,35 +1,12 @@
 import InstallButton from './InstallButton'
 import React, { useEffect, useRef, useState } from 'react'
-import { X, Zap, ListChecks, ShieldCheck } from 'lucide-react'
+import { ShieldCheck } from 'lucide-react'
 import { changePassphrase, createRecovery, hasRecovery, eraseEverything } from '../lib/db'
 import { exportBackup, importBackup } from '../lib/backup'
 import { loader } from '../lib/loader'
 import { THEMES } from '../lib/themes'
 import { strength, RecoveryKey } from './LockGate'
 import { posterUrl } from './Decor'
-
-export function QuickCapture({ onSave, onClose, initialChecklist }) {
-  const [text, setText] = useState(initialChecklist ? '- [ ] ' : '')
-  return (
-    <div className="modal-back" onClick={onClose}>
-      <div className="modal paper quick" onClick={e => e.stopPropagation()}>
-        <div className="row"><h2><Zap size={20} /> Quick capture</h2><span className="grow" /><button onClick={onClose}><X /></button></div>
-        <textarea autoFocus value={text} maxLength={20000} onChange={e => setText(e.target.value)} placeholder="Jot it down before it slips away..."
-          onKeyDown={e => {
-            if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSave(text)
-            if (e.key === 'Enter' && !e.ctrlKey) {
-              const line = text.slice(0, e.target.selectionStart).split('\n').pop()
-              if (/^- \[ \] ./.test(line)) { e.preventDefault(); const p = e.target.selectionStart; setText(text.slice(0, p) + '\n- [ ] ' + text.slice(p)) }
-            }
-          }} />
-        <div className="row">
-          <button className="btn" onClick={() => setText(t => t + (t && !t.endsWith('\n') ? '\n' : '') + '- [ ] ')}><ListChecks size={16} /> Checklist item</button>
-          <span className="grow" />
-          <button className="btn primary" onClick={() => onSave(text)}>Save</button>
-        </div>
-      </div>
-    </div>)
-}
 
 function PassForm({ fields, submit, label, onDone }) {
   const [v, setV] = useState(fields.map(() => '')), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)

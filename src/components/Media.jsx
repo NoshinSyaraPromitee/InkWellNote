@@ -24,22 +24,28 @@ export function useFileUrls(noteId) {
   return map
 }
 
+/** True while the microphone records, so the app doesn't lock itself in the middle of a lecture. */
+export const recording = { on: false, stop: null }
+
 export function useRecorder(onDone) {
   const [rec, setRec] = useState(null)
   const [secs, setSecs] = useState(0)
-  const timer = useRef()
+  const timer = useRef(), live = useRef(null), done = useRef(onDone); done.current = onDone
+  useEffect(() => () => live.current?.stop(), [])                         // leaving the note ends and keeps the recording
   const start = async () => {
+    if (recording.on) return
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const mr = new MediaRecorder(stream)
       const chunks = []
       mr.ondataavailable = e => chunks.push(e.data)
-      mr.onstop = () => {
+      let saved; const finished = new Promise(r => { saved = r })
+      mr.onstop = async () => {
         stream.getTracks().forEach(t => t.stop())
-        clearInterval(timer.current); setSecs(0)
-        onDone(new Blob(chunks, { type: (mr.mimeType || 'audio/webm').split(';')[0] }))
+        clearInterval(timer.current); setSecs(0); recording.on = false; live.current = null
+        try { await done.current(new Blob(chunks, { type: (mr.mimeType || 'audio/webm').split(';')[0] })) } finally { recording.stop = null; saved() }
       }
-      mr.start(); setRec(mr)
+      mr.start(); setRec(mr); live.current = mr; recording.on = true; recording.stop = () => { if (mr.state !== 'inactive') mr.stop(); setRec(null); return finished }
       timer.current = setInterval(() => setSecs(s => s + 1), 1000)
     } catch (e) { alert('Microphone unavailable: ' + e.message + '\n(Needs HTTPS or localhost.)') }
   }
@@ -50,6 +56,7 @@ export function useRecorder(onDone) {
 export function useDictation(onText) {
   const [on, setOn] = useState(false)
   const r = useRef(null)
+  useEffect(() => () => r.current?.stop(), [])
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
   const start = () => {
     if (!SR) return alert('Speech recognition is not supported in this browser.')
