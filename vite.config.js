@@ -11,7 +11,7 @@ export const CSP = [
   "img-src 'self' blob: data:",
   "media-src 'self' blob:",
   "font-src 'self' data:",
-  "connect-src 'self' blob: data: https://huggingface.co https://*.hf.co",
+  "connect-src 'self' blob: data:",
   'frame-src https://www.youtube-nocookie.com',
   "object-src 'none'",
   "base-uri 'none'",
@@ -44,6 +44,7 @@ export default defineConfig({
       injectRegister: 'script',
       includeAssets: ['icon-192.png', 'icon-512.png'],
       workbox: {
+        clientsClaim: true, skipWaiting: true,                 // take over on the very first visit, so everything used is kept for offline
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,png,jpg,svg,woff,woff2,mjs}'],
         globIgnores: ['vendor/**'],
@@ -52,9 +53,9 @@ export default defineConfig({
         runtimeCaching: [{
           urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/vendor/'),
           handler: 'CacheFirst',
-          options: { cacheName: 'inkwell-ocr', expiration: { maxEntries: 10 } }
+          options: { cacheName: 'inkwell-ocr', expiration: { maxEntries: 20 } }
         }, {
-          // handwriting engine (27 MB): fetched the first time it's needed, then kept for offline use
+          // handwriting engine (14 MB): fetched the first time it's needed, then kept for offline use
           urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('.wasm'),
           handler: 'CacheFirst',
           options: { cacheName: 'inkwell-engines', expiration: { maxEntries: 4 } }

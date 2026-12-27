@@ -163,10 +163,10 @@ export function createEngine(canvas, { budget = 1100000, fps = 30, still = false
     raf = requestAnimationFrame(tick)
     if (prev) ema += (Math.min(now - prev, 400) - ema) * .08
     prev = now
-    if (!W || dead || document.hidden || now - last < 1000 / (q1 < .8 ? 24 : fps) - 3) return
-    if (ema > 48) {
-      if (q1 > .6) { if (++slow > 20) { q1 = Math.max(.6, q1 * .86); slow = 0; ema = 30; resize() } }
-      else if (rest && ema > 90 && ++slow > 40) { cancelAnimationFrame(raf); slow = 0; q1 = 1; paint((now - t0) / 1000 + 12); return }     // too slow even at the lowest quality: keep a still, full-quality picture
+    if (!W || dead || document.hidden || now - last < 1000 / fps - 3) return
+    if (ema > 40) {                                                       // under 24 pictures a second
+      if (q1 > .55) { if (++slow > 20) { q1 = Math.max(.55, q1 * .86); slow = 0; ema = 30; resize() } }
+      else if (rest && ema > 60 && ++slow > 40) { cancelAnimationFrame(raf); slow = 0; q1 = 1; paint((now - t0) / 1000 + 12); return }     // too slow even at the lowest quality: keep a still, full-quality picture
     } else slow = Math.max(0, slow - 1)
     if (ema < 24 && q1 < 1) { if (++fast > 150) { q1 = Math.min(1, q1 * 1.12); fast = 0; resize() } } else fast = 0
     last = now; ptr.x += (ptr.tx - ptr.x) * .05; ptr.y += (ptr.ty - ptr.y) * .05

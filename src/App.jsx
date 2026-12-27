@@ -1,5 +1,4 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
-import { Zap } from 'lucide-react'
 import { useVault, createNote, addFile, updateFileMeta, getFileBytes, today, uid, vaultExists, isUnlocked, lock, flush } from './lib/db'
 import { openPdf, pdfText } from './lib/pdf'
 import { ocrImage } from './lib/ocr'
@@ -7,7 +6,7 @@ import { loader } from './lib/loader'
 import { safeUrl, str } from './lib/safe'
 import { THEMES, migrateTheme } from './lib/themes'
 import { Background } from './components/Decor'
-import { Header, Sidebar, NoteGrid, NoteList, EmptyState, TemplatePicker, ViewToggle } from './components/Shell'
+import { Header, BottomBar, NoteGrid, NoteList, EmptyState, TemplatePicker, ViewToggle } from './components/Shell'
 import NoteView from './components/NoteView'
 import { nextPage } from './components/DocEditor'
 import { GraphView, TasksView, CalendarView, SearchView } from './components/Views'
@@ -248,15 +247,14 @@ function Main({ settings, setSettings, lockNow, entry }) {
   return (
     <div className={`app theme-${theme} mode-${settings.mode}${split ? ' layout-split' : ''}`}>
       <div className="frame">
-        <Header theme={theme} onNew={() => setPicker(true)} q={q} setQ={v => { setQ(v.slice(0, 200)); setView('search') }} onMenu={() => setMenu(m => !m)} onSearch={() => setView('search')}
+        <Header theme={theme} onNew={() => setPicker(true)} q={q} setQ={v => { setQ(v.slice(0, 200)); setView('search') }} onSearch={() => setView('search')}
           mode={settings.mode} setMode={m => setSettings({ ...settings, mode: m })} userName={settings.userName} onLock={lockNow} />
         <div className="body">
-          <Sidebar theme={theme} mode={settings.mode} view={view} setView={setView} filter={filter} setFilter={setFilter} notebooks={notebooks} tagCounts={tagCounts} counts={counts} open={menu} close={() => setMenu(false)} />
-          {menu && <div className="scrim" onClick={() => setMenu(false)} />}
           <main className={'main' + (full ? ' full' : '')}>{main}</main>
         </div>
       </div>
-      <button className="fab" onClick={() => setQuick({})} title="Quick capture (Ctrl+Shift+N)"><Zap /></button>
+      <BottomBar theme={theme} mode={settings.mode} view={view} setView={setView} filter={filter} setFilter={setFilter} notebooks={notebooks} tagCounts={tagCounts} counts={counts}
+        open={menu} setOpen={setMenu} onNew={() => setPicker(true)} onQuick={() => setQuick({})} mini={view === 'note' && !!noteId} />
       {picker && <TemplatePicker onPick={pick} onClose={() => setPicker(false)} />}
       {quick && <QuickCapture initialChecklist={quick.checklist} onSave={quickSave} onClose={() => setQuick(null)} />}
       <input ref={pdfInput} type="file" accept="application/pdf" hidden onChange={e => { e.target.files[0] && importPdf(e.target.files[0]); e.target.value = '' }} />

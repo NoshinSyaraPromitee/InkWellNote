@@ -1,5 +1,3 @@
-import { strokesToCanvas } from './ink'
-
 /* OCR engine + English model are served from this app (public/vendor), never from a CDN. */
 const V = '/vendor/tesseract'
 let workerP = null
@@ -16,8 +14,8 @@ export async function ocrImage(src) {
   return (data.text || '').trim()
 }
 
-/** Handwriting -> text: the browser's own recogniser when it has one (ChromeOS), else TrOCR (a handwriting
-    model, downloaded once), else Tesseract as a last resort (e.g. offline before the model was downloaded). */
+/** Handwriting -> text: the browser's own recogniser when it has one (ChromeOS), else this app's
+    own handwriting model. */
 export async function recognizeStrokes(strokes, onProgress) {
   const ink = strokes.filter(s => s.tool !== 'highlighter' && s.tool !== 'shape')
   if (!ink.length) return ''
@@ -34,13 +32,8 @@ export async function recognizeStrokes(strokes, onProgress) {
       if (res?.[0]?.text) return res[0].text
     } catch { /* fall through */ }
   }
-  try {
-    const { readHandwriting } = await import('./handwriting')
-    const text = await readHandwriting(ink, onProgress)
-    if (text) return text
-  } catch (e) { console.warn('handwriting model unavailable, using basic OCR', e) }
-  const c = strokesToCanvas(ink)
-  return c ? ocrImage(c) : ''
+  const { readHandwriting } = await import('./handwriting')
+  return readHandwriting(ink, onProgress)
 }
 
 const MATH_MAP = [[/\bx\b(?=\s*\d)/g, '\\times '], [/<=/g, '\\le '], [/>=/g, '\\ge '], [/!=/g, '\\ne '],

@@ -1,7 +1,7 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { BookOpen, Library, Tags, Star, Clock, ListChecks, CalendarDays, Waypoints, Settings, Trash2,
   FolderPlus, Search, Plus, Menu, ChevronRight, ChevronDown, Pencil, X, Sun, Moon, User, Lock,
-  FileText, PenTool, Shapes, Kanban as KIcon, Table2, FileType2, ScanLine, Waves, Leaf, Feather, CheckSquare, Check, ArchiveRestore, Tag } from 'lucide-react'
+  FileText, PenTool, Shapes, Kanban as KIcon, Table2, FileType2, ScanLine, Waves, Leaf, Feather, CheckSquare, Check, ArchiveRestore, Tag, Zap } from 'lucide-react'
 import { addNotebook, updateNotebook, deleteNotebook, patchNote, trashNote, restoreNote, deleteNote } from '../lib/db'
 import { THEMES, tagColor } from '../lib/themes'
 import { TEMPLATES } from '../lib/templates'
@@ -12,22 +12,22 @@ import InstallButton from './InstallButton'
 export const TYPE_ICON = { doc: FileText, ink: PenTool, canvas: Shapes, kanban: KIcon, table: Table2, pdf: FileType2, scan: ScanLine }
 
 export const preview = n => n.type === 'doc' || n.type === 'ink'
-  ? [n.body || '', ...(n.boxes || []).map(b => b.text)].join('\n').replace(/!\[\[[^\]]*\]\]/g, '').replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, '').replace(/[#*>`|$\[\]!-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140)
+  ? [n.body || '', ...(n.boxes || []).map(b => b.text)].join('\n').replace(/\s*@\d{4}-\d{2}-\d{2}/g, '').replace(/!\[\[[^\]]*\]\]/g, '').replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, '').replace(/[#*>`|$\[\]!-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140)
   : noteText(n).split('\n').slice(1).join(' ').replace(/\s+/g, ' ').trim().slice(0, 120)
 
 function Logo({ theme }) {
   const I = theme === 'ocean' ? Waves : theme === 'cottage' ? Leaf : Feather
-  return <span className="logo"><I size={30} /><b>Inkwell Notes</b></span>
+  return <span className="logo"><I size={28} /><b>Inkwell Notes</b></span>
 }
 
-export function Header({ theme, onNew, q, setQ, onMenu, onSearch, mode, setMode, userName, onLock }) {
+export function Header({ theme, onNew, q, setQ, onSearch, mode, setMode, userName, onLock }) {
   const T = THEMES[theme]
   return (
     <header className="app-header">
       {theme === 'library' && <Stars />}
       {theme === 'autumn' && <Pines />}
       {theme === 'girl' && <Gingham />}
-      <button className="menu-btn" onClick={onMenu} aria-label="Menu"><Menu /></button>
+      {T.split && <Logo theme={theme} />}
       {!T.split && <h1 className="brand">{T.title[0]}<br /><span>{T.title[1]}</span></h1>}
       {!T.split && <button className="new-btn" onClick={onNew}>{theme === 'library' ? <Feather size={20} /> : theme === 'girl' ? <Bow size={24} /> : <Plus size={20} />}<span>{T.newLabel}</span></button>}
       {T.split && <label className="search wide"><Search size={20} /><input placeholder="Search notes..." value={q} maxLength={200} onChange={e => setQ(e.target.value)} onFocus={onSearch} /></label>}
@@ -65,43 +65,49 @@ function NotebookTree({ notebooks, parent = null, filter, setFilter, depth = 0 }
   })
 }
 
-export function Sidebar({ theme, mode, view, setView, filter, setFilter, notebooks, tagCounts, counts, open, close }) {
-  const T = THEMES[theme].nav
-  const [showNb, setShowNb] = useState(false)
-  const go = (v, f) => { setView(v); if (f) setFilter(f); close() }
-  const home = view === 'home' || view === 'note'
-  const Item = ({ icon: I, label, on, onClick, count }) => (
-    <button className={'nav-item' + (on ? ' on' : '')} onClick={onClick}>
-      <I size={22} /><span><b>{label[0]}</b></span>
-      {count != null && <i className="count-badge">{count}</i>}
+/* The bottom bar. Menu makes the bar itself grow into everything else; while a note is open it shrinks to one button. */
+export function BottomBar({ theme, mode, view, setView, filter, setFilter, notebooks, tagCounts, counts, open, setOpen, onNew, onQuick, mini }) {
+  const T = THEMES[theme].nav, home = view === 'home'
+  const go = (v, f) => { setView(v); if (f) setFilter(f); setOpen(false) }
+  useEffect(() => {
+    if (!open) return
+    const esc = e => { if (e.key === 'Escape') setOpen(false) }
+    addEventListener('keydown', esc); return () => removeEventListener('keydown', esc)
+  }, [open]) // eslint-disable-line
+  const item = (I, label, on, onClick, count) => (
+    <button className={'nav-item' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} onClick={onClick}>
+      <I size={21} /><b>{label}</b>{count > 0 && <i className="count-badge">{count}</i>}
     </button>)
-  return (
-    <aside className={'sidebar' + (open ? ' open' : '')}>
+  const place = (I, kind, name, count) => item(I, T[name || kind][0], home && filter.kind === kind, () => go('home', { kind }), count)
+  const tab = (I, label, on, onClick, cls = '') => <button className={'tab ' + cls + (on ? ' on' : '')} aria-current={on && !cls ? 'page' : undefined} onClick={onClick}><I size={22} /><span>{label}</span></button>
+  return <>
+    <div className={'scrim' + (open ? ' on' : '')} onClick={() => setOpen(false)} />
+    <nav className={'sidebar bar' + (open ? ' open' : '') + (mini && !open ? ' mini' : '')} aria-label="Main">
       <SidebarDecor theme={theme} mode={mode} />
-      <div className="sidebar-inner">
-        {THEMES[theme].split && <Logo theme={theme} />}
-        <div className="side-scroll">
-        <Item icon={BookOpen} label={T.all} count={counts.all} on={home && filter.kind === 'all'} onClick={() => go('home', { kind: 'all' })} />
-        <Item icon={Star} label={T.pinned} count={counts.pinned} on={home && filter.kind === 'pinned'} onClick={() => go('home', { kind: 'pinned' })} />
-        <Item icon={Clock} label={T.drafts} on={home && filter.kind === 'recent'} onClick={() => go('home', { kind: 'recent' })} />
-        <Item icon={Library} label={T.notebooks} on={home && filter.kind === 'notebook'} onClick={() => setShowNb(s => !s)} />
-        {showNb && <div className="tree"><NotebookTree notebooks={notebooks} filter={filter} setFilter={f => go('home', f)} />
-          <button className="nb add-nb" onClick={() => { const name = prompt('Folder name'); if (name) addNotebook(name) }}><FolderPlus size={14} /> {THEMES[theme].newFolder}</button></div>}
-        <Item icon={ListChecks} label={T.tasks} on={view === 'tasks'} onClick={() => go('tasks')} />
-        <Item icon={CalendarDays} label={T.calendar} on={view === 'calendar'} onClick={() => go('calendar')} />
-        <Item icon={Waypoints} label={T.graph} on={view === 'graph'} onClick={() => go('graph')} />
-        <Item icon={Trash2} label={T.trash} count={counts.trash} on={home && filter.kind === 'trash'} onClick={() => go('home', { kind: 'trash' })} />
-        <div className="side-sep" />
-        <div className="side-label"><Tags size={15} /> {T.tags[0]}</div>
-        {Object.entries(tagCounts).map(([t, c]) =>
-          <button key={t} className={'tag-row' + (filter.kind === 'tag' && filter.value === t ? ' on' : '')} onClick={() => go('home', { kind: 'tag', value: t })}>
-            <i className="tdot" style={{ background: tagColor(t) }} /><span>{t}</span><small>{c}</small>
-          </button>)}
-        {!Object.keys(tagCounts).length && <small className="tag-row muted">No tags yet</small>}
+      <div className="bar-grow" id="bar-menu" inert={!open}><div className="bar-clip"><div className="bar-menu">
+        <div className="bar-places">
+          {place(BookOpen, 'all', 'all', counts.all)}{place(Star, 'pinned', 'pinned', counts.pinned)}{place(Clock, 'recent', 'drafts')}
+          {item(ListChecks, T.tasks[0], view === 'tasks', () => go('tasks'))}{item(CalendarDays, T.calendar[0], view === 'calendar', () => go('calendar'))}{item(Waypoints, T.graph[0], view === 'graph', () => go('graph'))}
+          {place(Trash2, 'trash', 'trash', counts.trash)}{item(Settings, 'Settings', view === 'settings', () => go('settings'))}
         </div>
-        <button className={'nav-item small settings-btn' + (view === 'settings' ? ' on' : '')} onClick={() => go('settings')}><Settings size={20} /><span><b>Settings</b></span></button>
+        <h4><Library size={16} /> {T.notebooks[0]}<button onClick={() => { const name = prompt('Folder name'); if (name) addNotebook(name) }}><FolderPlus size={16} /> {THEMES[theme].newFolder}</button></h4>
+        {notebooks.length ? <NotebookTree notebooks={notebooks} filter={filter} setFilter={f => go('home', f)} /> : <small>No folders yet</small>}
+        <h4><Tags size={16} /> {T.tags[0]}</h4>
+        <div className="bar-tags">{Object.entries(tagCounts).map(([t, c]) =>
+          <button key={t} className={filter.kind === 'tag' && filter.value === t ? 'on' : ''} onClick={() => go('home', { kind: 'tag', value: t })}><i className="tdot" style={{ background: tagColor(t) }} /><span>{t}</span><small>{c}</small></button>)}
+          {!Object.keys(tagCounts).length && <small>No tags yet</small>}</div>
+      </div></div></div>
+      <div className="bar-row">
+        {!(mini && !open) && <>
+          {tab(BookOpen, 'Notes', home && !open, () => go('home', { kind: 'all' }))}
+          {tab(ListChecks, 'Tasks', view === 'tasks' && !open, () => go('tasks'))}
+          {tab(Plus, 'New', false, () => { setOpen(false); onNew() }, 'new')}
+          {tab(Zap, 'Quick', false, () => { setOpen(false); onQuick() })}
+        </>}
+        <button className={'tab menu' + (open ? ' on' : '')} aria-expanded={open} aria-controls="bar-menu" onClick={() => setOpen(!open)}>{open ? <X size={22} /> : <Menu size={22} />}<span>{open ? 'Close' : 'Menu'}</span></button>
       </div>
-    </aside>)
+    </nav>
+  </>
 }
 
 export function TagPill({ tag }) {

@@ -1,7 +1,7 @@
 {
   "name": "inkwell-notes",
   "private": true,
-  "version": "2.0.0",
+  "version": "3.6.0",
   "type": "module",
   "scripts": {
     "vendor": "node scripts/copy-vendor.mjs",
@@ -29,20 +29,21 @@
     "@fontsource/oswald": "^5.2.0",
     "@fontsource/quicksand": "^5.3.0",
     "@fontsource/source-sans-3": "^5.3.1",
-    "@huggingface/transformers": "^4.3.2",
+    "@img-text-selection/model-ppocrv6-small": "1.1.0",
     "@tesseract.js-data/eng": "^1.0.0",
     "dexie": "^4.4.0",
     "dompurify": "^3.4.0",
     "katex": "^0.19.0",
     "lucide-react": "^1.0.0",
     "marked": "^18.0.0",
-    "onnxruntime-common": "^1.31.0-dev.20260911-2a43ec07e",
+    "onnxruntime-web": "^1.31.1",
     "pdfjs-dist": "^6.5.438",
     "perfect-freehand": "^1.2.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "tesseract.js": "^7.0.0",
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "wordlist-english": "1.2.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.0.0",
@@ -50,9 +51,5 @@
     "vite": "^8.0.0",
     "vite-plugin-pwa": "^1.2.0",
     "vitest": "^5.1.2"
-  },
-  "overrides": {
-    "onnxruntime-node": "npm:empty-npm-package@1.0.0",
-    "sharp": "npm:empty-npm-package@1.0.0"
   }
 }

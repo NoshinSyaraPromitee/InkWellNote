@@ -63,3 +63,10 @@ export function snippet(text, q, len = 120) {
   const s = Math.max(0, i - 40)
   return (s ? '...' : '') + text.slice(s, s + len).replace(/\n/g, ' ')
 }
+
+/** A due date in words, so late tasks don't rely on a red colour alone. */
+export function dueWords(due, now, done) {
+  const days = Math.round((Date.parse(due) - Date.parse(now)) / 864e5), date = new Date(due + 'T12:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  if (done) return date
+  return days < -1 ? `Overdue by ${-days} days` : days === -1 ? 'Overdue since yesterday' : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : 'Due ' + date
+}

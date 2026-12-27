@@ -37,6 +37,7 @@ DOMPurify.addHook('afterSanitizeAttributes', node => {
     node.setAttribute('allow', 'encrypted-media; picture-in-picture; fullscreen')
     node.setAttribute('loading', 'lazy')
   }
+  if (node.tagName === 'BLOCKQUOTE' && /^\s*["\u201c\u2018']/.test(node.textContent)) node.classList.add('hang')
   // inline styles are only kept on maths (KaTeX needs them)
   if (node.hasAttribute?.('style') && !(node.closest && node.closest('.katex'))) node.removeAttribute('style')
 })

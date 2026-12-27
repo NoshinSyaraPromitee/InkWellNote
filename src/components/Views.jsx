@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Bell } from 'lucide-react'
 import { getNote, saveNote, today, useVault } from '../lib/db'
-import { outLinks, collectTasks, toggleMdTask, noteText, snippet } from '../lib/text'
+import { outLinks, collectTasks, toggleMdTask, noteText, snippet, dueWords } from '../lib/text'
 
 /* ---------------- Graph ---------------- */
 export function GraphView({ notes, open }) {
@@ -68,7 +68,7 @@ export function TaskList({ tasks, open }) {
     <li key={t.key} className={t.done ? 'done' : ''}>
       <input type="checkbox" checked={t.done} onChange={() => toggleTask(t)} />
       <span className="t-text">{t.text || '(empty)'}</span>
-      {t.due && <span className={'due' + (!t.done && t.due < today() ? ' late' : '')}>{t.due}</span>}
+      {t.due && <span className={'due' + (!t.done && t.due < today() ? ' late' : '')}>{dueWords(t.due, today(), t.done)}</span>}
       <a onClick={() => open(t.noteId)}>{t.noteTitle}</a>
     </li>)}</ul>
 }
@@ -142,12 +142,12 @@ export function SearchView({ notes, q, open }) {
     const low = text.toLowerCase()
     if (!words.every(w => low.includes(w))) return null
     const score = words.reduce((s, w) => s + (n.title.toLowerCase().includes(w) ? 10 : 0) + low.split(w).length, 0)
-    return { n, score, snip: snippet(text, words[0]) }
+    return { n, score, snip: snippet(text.replace(/^\s*(#+|>|[-*+]( \[[ xX]\])?)\s+/gm, '').replace(/\*\*|\s*@\d{4}-\d{2}-\d{2}/g, ''), words[0]) }
   }).filter(Boolean).sort((a, b) => b.score - a.score)
   return (
     <div className="view-panel paper">
       <h2>{res.length} result{res.length === 1 ? '' : 's'} for "{q}"</h2>
       {res.map(({ n, snip }) => <div key={n.id} className="result" onClick={() => open(n.id)}>
-        <b>{n.title}</b> <span className="type-pill">{n.type}</span><p>{snip}</p></div>)}
+        <b>{n.title}</b> <span className="type-pill">{n.type}</span><p>{snip.split(new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi')).map((x, i) => i % 2 ? <mark key={i}>{x}</mark> : x)}</p></div>)}
     </div>)
 }

@@ -126,7 +126,7 @@ function inlineDecos(view) {
       enter(n) {
         const name = n.name
         if (HEAD[name]) { addLine(n.from, HEAD[name]); return }
-        if (name === 'Blockquote') { for (let p = n.from; p <= n.to;) { const l = state.doc.lineAt(p); addLine(l.from, 'cm-quote'); p = l.to + 1 } return }
+        if (name === 'Blockquote') { for (let p = n.from; p <= n.to;) { const l = state.doc.lineAt(p); addLine(l.from, /^\s*>\s*["\u201c\u2018']/.test(l.text) ? 'cm-quote cm-hang' : 'cm-quote'); p = l.to + 1 } return }
         if (name === 'FencedCode') { for (let p = n.from; p <= n.to;) { const l = state.doc.lineAt(p); addLine(l.from, 'cm-codeline'); p = l.to + 1 } }
         if (MARK[name] && n.to > n.from) ranges.push([n.from, n.to, Decoration.mark({ class: MARK[name] })])
         const live = touches(state, act, n.from, n.to)
