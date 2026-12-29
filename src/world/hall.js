@@ -128,7 +128,8 @@ export function* buildHall(E, theme, night, N) {
   }
   // lanterns, bubbles or balloons to pop: some over the courtyard, some above the pages
   const ringOf = (n, f) => Array.from({ length: n }, (_, i) => { const [d, y, z] = f(), a = (i + r() * .5) / n * TAU; return [Math.cos(a) * d, y, Math.sin(a) * d, z] }), big = girl ? 1.7 : theme === 'ocean' ? 1.4 : 1
-  w.float(floats(U, theme, [...ringOf(10, () => [RI * (.45 + r() * .4), 2.7 + r() * 2.1, (.26 + r() * .12) * big]), ...hung, ...ringOf(hung.length ? 0 : Math.round(N / 3), () => [RI + 2.4 + r() * .7, 3.7 + r() * .35, (.24 + r() * .06) * big])], night, { facing: (x, z) => Math.atan2(x, z) }))
+  const open = Array.from({ length: 20 }, (_, i) => { const a = .75 + TAU / 4 * (Math.floor(i / 5) + .2 + .6 * (i % 5) / 4), d = RI * (.7 + r() * .2); return [Math.cos(a) * d, 3 + (i * 7 % 20) / 20 * 3.2, Math.sin(a) * d, (.26 + r() * .12) * big] })      // in the gaps between the four small trees, so none hide in the leaves
+  w.float(floats(U, theme, [...open, ...hung, ...ringOf(hung.length ? 0 : Math.round(N / 3), () => [RI + 2.4 + r() * .7, 3.7 + r() * .35, (.24 + r() * .06) * big])], night))
   if (green.length) {
     let i = 0, j = 0; const place = () => { const [p] = green[i++ % green.length]; return [p.x, p.y, p.z] }, bloom = () => { const [p] = green[(j += 3) % green.length]; return [p.x, p.y, p.z, 1] }
     S.add(scatter(U, { count: green.length, card: 'leaf', size: .3, colors: [0x4f7c36, 0x64933f, 0x3f6b2f, 0x7fa84c], place, sss: 0x9cc860, wind: .012 }), scatter(U, { count: Math.round(green.length * .4), card: 'blossom', size: .17, seed: 3, colors: [0xffffff, 0xff9ab4, 0xffc8d6], place: bloom, sss: 0xffc0cc }))

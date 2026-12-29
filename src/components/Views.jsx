@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Bell } from 'lucide-react'
 import { getNote, saveNote, today, dayOf, useVault } from '../lib/db'
+import { tap } from '../lib/tap'
 import { outLinks, collectTasks, toggleMdTask, noteText, snippet, dueWords } from '../lib/text'
 
 /* ---------------- Graph ---------------- */
@@ -49,7 +50,7 @@ export function GraphView({ notes, open }) {
       <svg ref={svg} viewBox={`0 0 ${W} ${H}`} onPointerMove={e => { if (drag.current) { const [x, y] = pt(e); drag.current.n.x = x; drag.current.n.y = y; drag.current.moved = true } }}
         onPointerUp={() => { const d = drag.current; drag.current = null; if (d && !d.moved) open(d.n.id) }}>
         {links.map(([a, b], i) => <line key={i} x1={idx[a].x} y1={idx[a].y} x2={idx[b].x} y2={idx[b].y} />)}
-        {nodes.map(n => <g key={n.id} transform={`translate(${n.x} ${n.y})`} onPointerDown={e => { e.preventDefault(); drag.current = { n } }}>
+        {nodes.map(n => <g key={n.id} role="button" tabIndex={0} aria-label={'Open ' + n.title} onKeyDown={e => { if (e.key === 'Enter') open(n.id) }} transform={`translate(${n.x} ${n.y})`} onPointerDown={e => { e.preventDefault(); drag.current = { n } }}>
           <circle r={6 + (deg[n.id] || 0) * 2} /><text y={-12 - (deg[n.id] || 0) * 2}>{n.title.slice(0, 24)}</text></g>)}
       </svg>
     </div>)
@@ -66,10 +67,10 @@ export function toggleTask(task) {
 export function TaskList({ tasks, open }) {
   return <ul className="tasks">{tasks.map(t =>
     <li key={t.key} className={t.done ? 'done' : ''}>
-      <input type="checkbox" checked={t.done} onChange={() => toggleTask(t)} />
+      <input type="checkbox" aria-label={t.text || 'Task'} checked={t.done} onChange={() => toggleTask(t)} />
       <span className="t-text">{t.text || '(empty)'}</span>
       {t.due && <span className={'due' + (!t.done && t.due < today() ? ' late' : '')}>{dueWords(t.due, today(), t.done)}</span>}
-      <a onClick={() => open(t.noteId)}>{t.noteTitle}</a>
+      <a {...tap(() => open(t.noteId))}>{t.noteTitle}</a>
     </li>)}</ul>
 }
 
@@ -110,14 +111,14 @@ export function CalendarView({ notes, open, createDaily }) {
   return (
     <div className="view-panel paper calendar">
       <div className="row">
-        <button className="btn" onClick={() => setCur(new Date(cur.getFullYear(), cur.getMonth() - 1, 1))}><ChevronLeft size={16} /></button>
+        <button className="btn" aria-label="Previous month" onClick={() => setCur(new Date(cur.getFullYear(), cur.getMonth() - 1, 1))}><ChevronLeft size={16} /></button>
         <h2>{cur.toLocaleString(undefined, { month: 'long', year: 'numeric' })}</h2>
-        <button className="btn" onClick={() => setCur(new Date(cur.getFullYear(), cur.getMonth() + 1, 1))}><ChevronRight size={16} /></button>
+        <button className="btn" aria-label="Next month" onClick={() => setCur(new Date(cur.getFullYear(), cur.getMonth() + 1, 1))}><ChevronRight size={16} /></button>
       </div>
       <div className="cal-grid">
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <b key={d}>{d}</b>)}
         {cells.map(d => { const k = dayOf(d), o = onDay(k)
-          return <button key={k} className={`cal-cell${d.getMonth() !== cur.getMonth() ? ' out' : ''}${k === today() ? ' today' : ''}${k === day ? ' sel' : ''}`} onClick={() => setDay(k)}>
+          return <button key={k} title={`${d.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}: ${o.notes.length} notes, ${o.tasks.filter(t => !t.done).length} open tasks`} aria-pressed={k === day} className={`cal-cell${d.getMonth() !== cur.getMonth() ? ' out' : ''}${k === today() ? ' today' : ''}${k === day ? ' sel' : ''}`} onClick={() => setDay(k)}>
             <span>{d.getDate()}</span>
             {o.notes.length > 0 && <i className="dot n">{o.notes.length}</i>}
             {o.tasks.filter(t => !t.done).length > 0 && <i className="dot t">{o.tasks.filter(t => !t.done).length}</i>}
@@ -125,7 +126,7 @@ export function CalendarView({ notes, open, createDaily }) {
       </div>
       <div className="day-detail">
         <div className="row"><h3>{day}</h3><button className="btn" onClick={() => createDaily(day)}><Plus size={16} /> Daily note</button></div>
-        {sel.notes.map(n => <div key={n.id} className="link-row" onClick={() => open(n.id)}>{n.title}</div>)}
+        {sel.notes.map(n => <div key={n.id} className="link-row" {...tap(() => open(n.id))}>{n.title}</div>)}
         <TaskList tasks={sel.tasks} open={open} />
       </div>
     </div>)
@@ -146,7 +147,7 @@ export function SearchView({ notes, q, open }) {
   return (
     <div className="view-panel paper">
       <h2>{res.length} result{res.length === 1 ? '' : 's'} for "{q}"</h2>
-      {res.map(({ n, snip }) => <div key={n.id} className="result" onClick={() => open(n.id)}>
+      {res.map(({ n, snip }) => <div key={n.id} className="result" {...tap(() => open(n.id))}>
         <b>{n.title}</b> <span className="type-pill">{n.type}</span><p>{snip.split(new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi')).map((x, i) => i % 2 ? <mark key={i}>{x}</mark> : x)}</p></div>)}
     </div>)
 }

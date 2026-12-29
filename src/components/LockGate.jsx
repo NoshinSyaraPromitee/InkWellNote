@@ -22,9 +22,9 @@ const setGuard = g => { try { localStorage.setItem(KEY, JSON.stringify(g)) } cat
 function PassInput({ value, onChange, placeholder, autoFocus, autoComplete }) {
   const [vis, setVis] = useState(false)
   return <div className="lg-pass">
-    <input type={vis ? 'text' : 'password'} value={value} placeholder={placeholder} autoFocus={autoFocus} autoComplete={autoComplete}
+    <input type={vis ? 'text' : 'password'} value={value} placeholder={placeholder} aria-label={placeholder} autoFocus={autoFocus} autoComplete={autoComplete}
       spellCheck={false} autoCapitalize="off" maxLength={256} onChange={e => onChange(e.target.value)} />
-    <button type="button" onClick={() => setVis(v => !v)} aria-label={vis ? 'Hide' : 'Show'}>{vis ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+    <button type="button" onClick={() => setVis(v => !v)} aria-label={vis ? 'Hide passphrase' : 'Show passphrase'}>{vis ? <EyeOff size={18} /> : <Eye size={18} />}</button>
   </div>
 }
 
@@ -101,25 +101,26 @@ export default function LockGate({ hasVault, onUnlocked }) {
       <PassInput value={p1} onChange={setP1} placeholder="Passphrase (e.g. three or four words)" autoFocus autoComplete="new-password" />
       <div className={'lg-meter s' + s}><i /><span>{p1 ? LABEL[s] : ' '}</span></div>
       <PassInput value={p2} onChange={setP2} placeholder="Type it again" autoComplete="new-password" />
-      {err && <p className="lg-err">{err}</p>}
+      {err && <p className="lg-err" role="alert">{err}</p>}
       <button className="lg-go" disabled={busy}>{busy ? 'Sealing the vault\u2026' : 'Create & enter'}</button>
+      <p className="lg-terms">Your notes and passphrase stay on this device. By creating it you accept the <a href="/privacy.html#terms" target="_blank" rel="noopener">terms</a>.</p>
     </form>
   }
   const back = () => { setForgot(false); setErase(false); setErr(''); setP1(''); setP2('') }
   if (forgot) return <form className="lg-box" onSubmit={reset}>
     <h2><KeyRound size={18} /> Reset passphrase</h2>
     {canReset ? <>
-      <div className="lg-pass"><input value={code} onChange={e => setCode(e.target.value)} placeholder="Recovery key" autoFocus autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={60} /></div>
+      <div className="lg-pass"><input aria-label="Recovery key" value={code} onChange={e => setCode(e.target.value)} placeholder="Recovery key" autoFocus autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={60} /></div>
       <PassInput value={p1} onChange={setP1} placeholder="New passphrase" autoComplete="new-password" />
       <PassInput value={p2} onChange={setP2} placeholder="New passphrase again" autoComplete="new-password" />
-      {err && <p className="lg-err">{err}</p>}
-      {wait > 0 && <p className="lg-err">Too many attempts - try again in {wait}s.</p>}
+      {err && <p className="lg-err" role="alert">{err}</p>}
+      {wait > 0 && <p className="lg-err" role="alert">Too many attempts - try again in {wait}s.</p>}
       <button className="lg-go" disabled={busy || wait > 0 || !code.trim()}>{busy ? 'Resetting\u2026' : 'Reset and open'}</button>
     </> : <p>This vault has no recovery key yet, so the passphrase can't be reset. If you remember it later, unlock and create a key in Settings.</p>}
     {!erase ? <button type="button" className="lg-link" onClick={() => setErase(true)}>{canReset ? 'I lost the recovery key too' : 'Start again without my notes'}</button>
       : <div className="lg-erase">
         <p>Without the passphrase or the recovery key, the notes can't be decrypted. You can erase this device's vault and start again (backups you exported stay usable with their own password).</p>
-        <input value={eraseText} onChange={e => setEraseText(e.target.value)} placeholder='Type ERASE to confirm' />
+        <input aria-label="Type ERASE to confirm" value={eraseText} onChange={e => setEraseText(e.target.value)} placeholder='Type ERASE to confirm' />
         <button type="button" className="lg-danger" disabled={eraseText !== 'ERASE'} onClick={wipe}>Erase everything</button>
       </div>}
     <button type="button" className="lg-link" onClick={back}>Back</button>
@@ -127,8 +128,8 @@ export default function LockGate({ hasVault, onUnlocked }) {
   return <form className="lg-box" onSubmit={open}>
     <h2><Lock size={18} /> Welcome back</h2>
     <PassInput value={p1} onChange={setP1} placeholder="Passphrase" autoFocus autoComplete="current-password" />
-    {err && <p className="lg-err">{err}</p>}
-    {wait > 0 && <p className="lg-err">Too many attempts - try again in {wait}s.</p>}
+    {err && <p className="lg-err" role="alert">{err}</p>}
+    {wait > 0 && <p className="lg-err" role="alert">Too many attempts - try again in {wait}s.</p>}
     <button className="lg-go" disabled={busy || wait > 0}>{busy ? 'Unlocking\u2026' : 'Unlock'}</button>
     <button type="button" className="lg-link" onClick={() => { setForgot(true); setErr(''); setP1('') }}>Forgot it?</button>
   </form>

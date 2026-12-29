@@ -3,6 +3,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { X, Zap, ListChecks, Type, PenLine, Pen, Eraser, Undo2, Redo2, WandSparkles } from 'lucide-react'
 import { InkLayer, penState, useStrokeHistory } from './Ink'
 import { recognizeStrokes } from '../lib/ocr'
+import { quote } from '../lib/quotes'
+import Modal from './Modal'
 
 const RUB = { kinds: { pen: true }, whole: true, size: 28 }
 const lastWay = () => { try { return localStorage.getItem('inkwell-quick') } catch { return null } }
@@ -33,13 +35,12 @@ export default function QuickCapture({ onSave, onClose, initialChecklist, dark }
     setBusy(false)
   }
   return (
-    <div className="modal-back" onPointerDown={e => { if (e.target === e.currentTarget && !full) onClose() }}>
-      <div className={'modal paper quick ' + way}>
+    <Modal label="Quick capture" className={'quick ' + way} onClose={() => { if (!full) onClose() }}>
         <div className="row"><h2><Zap size={20} /> Quick capture</h2><span className="grow" />
           <span className="seg">{[['type', Type, 'Type'], ['write', PenLine, 'Write']].map(([k, I, label]) => <button key={k} className={way === k ? 'on' : ''} aria-pressed={way === k} disabled={busy} onClick={() => setWay(k)}><I size={17} /> {label}</button>)}</span>
           <button onClick={onClose} aria-label="Close"><X /></button></div>
         {way === 'type'
-          ? <textarea autoFocus value={text} maxLength={20000} onChange={e => setText(e.target.value)} placeholder="Jot it down before it slips away..."
+          ? <textarea autoFocus aria-label="Quick note" value={text} maxLength={20000} onChange={e => setText(e.target.value)} placeholder={quote()}
             onKeyDown={e => {
               if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSave(text, strokes, pad)
               if (e.key === 'Enter' && !e.ctrlKey) {
@@ -49,7 +50,7 @@ export default function QuickCapture({ onSave, onClose, initialChecklist, dark }
             }} />
           : <div ref={box} className="quick-pad lines-bg" style={pad && { aspectRatio: `${pad.w} / ${pad.h}` }}>
             {pad && <InkLayer strokes={strokes} commit={commit} tool={tool} color={dark ? '#f3efe6' : '#1d1a16'} size={4} width={pad.w} height={pad.h} enabled={!busy} eraser={RUB} />}
-            {!strokes.length && <span>Write here with your pen or finger</span>}
+            {!strokes.length && <span>{quote()}</span>}
           </div>}
         {msg && <p className="quick-msg" role="status">{msg}</p>}
         <div className="row">
@@ -63,6 +64,5 @@ export default function QuickCapture({ onSave, onClose, initialChecklist, dark }
           <span className="grow" />
           <button className="btn primary" disabled={busy || !full} onClick={() => onSave(text, strokes, pad)}>Save</button>
         </div>
-      </div>
-    </div>)
+    </Modal>)
 }

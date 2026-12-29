@@ -3,7 +3,7 @@ html,body,#root{margin:0;height:100svh;overflow:hidden}
 body{font-family:var(--font-ui);color:var(--ink);background:var(--bg-solid);-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0}
 input,select,textarea{font:inherit;color:inherit}
-a{cursor:pointer;color:var(--accent)}
+a{cursor:pointer;color:var(--link,var(--accent))}
 .grow{flex:1}
 .muted{opacity:.7}
 .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}
@@ -53,7 +53,7 @@ a{cursor:pointer;color:var(--accent)}
 .note-card:hover{transform:rotate(0) translateY(-3px)}
 .note-card h3{margin:0 0 8px;font-family:var(--font-card-title);font-size:23px;font-weight:700;display:flex;gap:6px;align-items:center}
 .note-card .prev{font-family:var(--font-body);font-size:var(--body-size-sm);margin:0;flex:1;overflow:hidden;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;white-space:pre-line}
-.card-foot{display:flex;align-items:center;gap:6px;font-size:12px;opacity:.75;margin-top:10px}
+.card-foot{display:flex;align-items:center;gap:6px;font-size:12px;margin-top:10px}
 .tag{background:var(--tag-bg);color:var(--tag-fg);padding:2px 8px;border-radius:999px;font-size:12px;cursor:pointer}
 .empty{padding:30px;font-family:var(--font-body);font-size:20px;max-width:600px}
 
@@ -99,7 +99,7 @@ a{cursor:pointer;color:var(--accent)}
 .md input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:var(--accent)}
 .md .wikilink{text-decoration:underline dotted;font-weight:600}
 .md .embed{position:relative;aspect-ratio:16/9}
-.md .embed iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:10px}
+.md .embed iframe,.md .embed>.yt-load{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:10px}
 .md .audio{display:flex;flex-direction:column;gap:4px;margin:8px 0}
 .md .audio audio{width:100%}
 
@@ -191,7 +191,7 @@ table.db input:not([type=checkbox]),table.db select{width:100%;min-width:110px;b
 .cal-grid b{text-align:center;font-size:13px;opacity:.7}
 .cal-cell{aspect-ratio:1.3;border:1px solid var(--line);border-radius:8px;padding:4px;text-align:left;display:flex;flex-wrap:wrap;align-content:flex-start;gap:3px}
 .cal-cell span{width:100%;font-weight:700}
-.cal-cell.out{opacity:.4}
+.cal-cell.out span{font-weight:400;opacity:.78}
 .cal-cell.today{background:var(--hover);border:2px solid var(--accent)}
 .cal-cell.sel{outline:2px solid var(--accent)}
 .dot{font-style:normal;font-size:12px;padding:0 6px;border-radius:999px;color:#fff}
@@ -245,7 +245,7 @@ table.db input:not([type=checkbox]),table.db select{width:100%;min-width:110px;b
 .lc-body{flex:1;min-width:0;display:flex;flex-direction:column}
 .lc-body h3{margin:0 0 6px;font-family:var(--font-head);font-size:21px;font-weight:600;display:flex;align-items:center;gap:8px}
 .lc-body h3 .star{color:#f0b429;fill:#f0b429;margin-left:auto}
-.lc-body p{margin:0;font-size:15.5px;opacity:.72;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lc-body p{margin:0;font-size:15.5px;opacity:.85;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .lc-foot{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:14px;font-size:14.5px;opacity:.9}
 .tag-pill{font-size:14px;padding:3px 14px;border-radius:999px;font-weight:600}
 .thumb{width:100px;height:116px;border-radius:12px;flex:none;box-shadow:0 2px 6px rgb(var(--shade,20 16 24)/.15)}
@@ -264,7 +264,7 @@ table.db input:not([type=checkbox]),table.db select{width:100%;min-width:110px;b
   --paper:oklch(.25 .025 var(--h)); --card-bg:oklch(.29 .028 var(--h)); --ink:oklch(.93 .012 var(--h)); --field-bg:oklch(.33 .03 var(--h)); --src-bg:rgba(255,255,255,.05);
   --toolbar-bg:oklch(.27 .026 var(--h)/.94); --line:rgba(255,255,255,.14); --hover:rgba(255,255,255,.08);
   --board-bg:oklch(.24 .024 var(--h)); --col-bg:rgba(255,255,255,.05); --paper-shadow:0 14px 34px rgb(var(--shade,20 16 24)/.55); --card-shadow:0 6px 18px rgb(var(--shade,20 16 24)/.45);
-  --tag-bg:rgba(255,255,255,.12); --tag-fg:var(--ink); --grid-title:var(--ink)
+  --tag-bg:rgba(255,255,255,.12); --tag-fg:var(--ink); --grid-title:var(--ink); --link:color-mix(in srgb,var(--accent) 45%,#ffe9d2)
 }
 .mode-dark .bg,.mode-dark .detail .scene{filter:brightness(.42) saturate(.8) hue-rotate(10deg)}
 .mode-dark .bitem textarea,.mode-dark .clip{color:#2b2218}

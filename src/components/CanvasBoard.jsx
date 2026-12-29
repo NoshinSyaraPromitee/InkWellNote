@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { StickyNote, Network, Spline, ImagePlus, Link2, ZoomIn, ZoomOut, Maximize, Trash2, GitBranchPlus } from 'lucide-react'
 import { uid, addFile } from '../lib/db'
+import { tap } from '../lib/tap'
 import { safeUrl } from '../lib/safe'
 import { InkLayer, InkToolbar, useInkTools, useStrokeHistory, penState } from './Ink'
 import { useFileUrls } from './Media'
@@ -147,9 +148,9 @@ export default function CanvasBoard({ note, update }) {
         <button title="Image" onClick={() => imgInput.current.click()}><ImagePlus size={18} /></button>
         <button title="Web clip / link" onClick={() => { const url = prompt('Paste a link to clip'); if (url) { const [x, y] = center(); addLink(url, url, x, y) } }}><Link2 size={18} /></button>
         <span className="sep" />
-        <button onClick={() => zoomAt(innerWidth / 2, innerHeight / 2, 1.2)}><ZoomIn size={18} /></button>
-        <button onClick={() => zoomAt(innerWidth / 2, innerHeight / 2, 1 / 1.2)}><ZoomOut size={18} /></button>
-        <button onClick={() => setView({ x: 0, y: 0, z: 1 })}><Maximize size={18} /></button>
+        <button title="Zoom in" onClick={() => zoomAt(innerWidth / 2, innerHeight / 2, 1.2)}><ZoomIn size={18} /></button>
+        <button title="Zoom out" onClick={() => zoomAt(innerWidth / 2, innerHeight / 2, 1 / 1.2)}><ZoomOut size={18} /></button>
+        <button title="Reset the view" onClick={() => setView({ x: 0, y: 0, z: 1 })}><Maximize size={18} /></button>
         <span className="zoom">{Math.round(view.z * 100)}%</span>
         {sel && <button title="Delete selected" onClick={() => { removeItem(sel); setSel(null) }}><Trash2 size={18} /></button>}
       </InkToolbar>
@@ -173,18 +174,18 @@ export default function CanvasBoard({ note, update }) {
               style={{ left: it.x, top: it.y, width: it.w, height: it.h, background: it.type === 'text' ? it.color : undefined }}
               onPointerDown={e => { e.stopPropagation(); clickItem(it) }}>
               <div className="grip" onPointerDown={e => startDrag(e, it)} />
-              {it.type === 'text' && <textarea value={it.text} placeholder="Write..." onChange={e => editItem(it.id, { text: e.target.value })} />}
+              {it.type === 'text' && <textarea aria-label="Sticky note" value={it.text} onChange={e => editItem(it.id, { text: e.target.value })} />}
               {it.type === 'node' && <>
-                <input value={it.text} placeholder="Idea" onChange={e => editItem(it.id, { text: e.target.value })} />
+                <input aria-label="Idea" value={it.text} onChange={e => editItem(it.id, { text: e.target.value })} />
                 <button className="child" title="Add child" onClick={() => addChild(it)}><GitBranchPlus size={14} /></button>
               </>}
-              {it.type === 'image' && (fileUrls[it.fileId] ? <img src={fileUrls[it.fileId].url} draggable={false} alt="" /> : <span>image</span>)}
+              {it.type === 'image' && (fileUrls[it.fileId] ? <img src={fileUrls[it.fileId].url} draggable={false} alt={fileUrls[it.fileId].name || 'Picture'} /> : <span>image</span>)}
               {it.type === 'link' && <div className="clip">
-                <input value={it.title} onChange={e => editItem(it.id, { title: e.target.value })} />
+                <input aria-label="Link title" value={it.title} onChange={e => editItem(it.id, { title: e.target.value })} />
                 {href ? <a href={href} target="_blank" rel="noopener noreferrer nofollow">{href}</a> : <span>(blocked link)</span>}
                 {it.text && <p>{it.text}</p>}
               </div>}
-              {it.type === 'text' && sel === it.id && <div className="colors">{NOTE_COLORS.map(c => <i key={c} style={{ background: c }} onClick={() => editItem(it.id, { color: c })} />)}</div>}
+              {it.type === 'text' && sel === it.id && <div className="colors">{NOTE_COLORS.map((c, i) => <i key={c} aria-label={'Note colour ' + (i + 1)} style={{ background: c }} {...tap(() => editItem(it.id, { color: c }))} />)}</div>}
               <div className="resize" onPointerDown={e => startDrag(e, it, true)} />
             </div>)
           })}

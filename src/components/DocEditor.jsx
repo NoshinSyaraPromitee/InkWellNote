@@ -14,6 +14,8 @@ import { loader } from '../lib/loader'
 import { useFileUrls, useRecorder, useDictation } from './Media'
 import { eraserTargets, touched, rubOut } from '../lib/textEraser'
 import { InkLayer, useInkTools, strokesToSvg, ToolOptions } from './Ink'
+import { nearestShape } from '../lib/shapes'
+import { quote } from '../lib/quotes'
 import ColorBox from './ColorBox'
 import { useWriting } from './useWriting'
 import LiveEditor from './LiveEditor'
@@ -188,7 +190,7 @@ export default function DocEditor({ note, update, openTitle }) {
 
       <div className="page" ref={sheet} style={{ height: h * k || undefined }}>
         <div ref={inner} className={`page-in ${paper}-bg${draw ? ' drawing' : ''}`} style={{ width: W, minHeight: Math.max(620 / k, bottom + 320), transform: k === 1 ? undefined : `scale(${k})` }}>
-          {mode !== 'read' ? <LiveEditor ref={ed} value={note.body || ''} files={fileUrls} placeholder={draw ? '' : 'Start writing... type # for a heading, - for a list. Tap Draw to write with your pen.'}
+          {mode !== 'read' ? <LiveEditor ref={ed} value={note.body || ''} files={fileUrls} placeholder={draw ? '' : quote()}
             onChange={body => update({ body })} onDropFiles={onFiles} onPasteFiles={onFiles} onDropLink={(url, x) => insert(`[${mdText(x && x !== url ? x : url).slice(0, 200)}](${url})`)} />
             : <Preview body={note.body} fileUrls={fileUrls} onWiki={openTitle} onToggleTask={i => update({ body: toggleMdTask(note.body, i) })} />}
           {boxes.map(b => <TextBox key={b.id} box={b} scale={k} editing={editing === b.id} setEditing={setEditing} locked={mode === 'read'} change={p => changeBox(b.id, p)} remove={() => removeBox(b.id)} />)}
@@ -200,6 +202,7 @@ export default function DocEditor({ note, update, openTitle }) {
           {picked && <div className="picked" style={{ left: bb.x0 - 10, top: bb.y0 - 10, width: bb.x1 - bb.x0 + 20, height: bb.y1 - bb.y0 + 20 }} onPointerDown={dragPicked}>
             <span className="pick-bar" style={{ transform: `scale(${1 / k})` }}>
               {picked.strokes.some(s => s.tool === 'pen') && <><button onClick={() => convert(picked.strokes.filter(s => s.tool === 'pen'))}><Type size={16} /> To text</button><button onClick={() => convert(picked.strokes.filter(s => s.tool === 'pen'), true)}><Sigma size={16} /> To math</button></>}
+              {picked.strokes.some(s => s.tool !== 'shape') && <button onClick={() => { commit(strokes.map(s => { const pts = picked.strokes.includes(s) && s.tool !== 'shape' && nearestShape(s.pts); return pts ? { pts, color: s.color, size: s.size, tool: 'shape' } : s })); setPicked(null) }}><Shapes size={16} /> To shape</button>}
               <button title="Delete" onClick={() => { commit(strokes.filter(s => !picked.strokes.includes(s)), boxes.filter(b => !picked.boxes.includes(b))); setPicked(null) }}><Trash2 size={16} /></button>
             </span></div>}
           {status && <div className={'write-status' + (status.bad ? ' bad' : '')} style={{ left: status.x, top: status.y, transform: `scale(${1 / k})` }}>{status.text}</div>}

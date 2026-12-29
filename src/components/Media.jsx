@@ -53,12 +53,15 @@ export function useRecorder(onDone) {
   return { recording: !!rec, secs, start, stop }
 }
 
+let agreed = false                                                          // asked once each time the app is opened
 export function useDictation(onText) {
   const [on, setOn] = useState(false)
   const r = useRef(null)
   useEffect(() => () => r.current?.stop(), [])
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
   const start = () => {
+    if (!agreed && !confirm("Dictation uses your browser's speech service. Your voice may be sent to the browser's maker (for example Google) to be turned into text.\n\nStart dictation?")) return
+    agreed = true
     if (!SR) return alert('Speech recognition is not supported in this browser.')
     const rec = new SR()
     rec.continuous = true; rec.interimResults = false; rec.lang = 'en-US'

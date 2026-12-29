@@ -35,7 +35,7 @@ export function base(engine, o) {
   w.update = (t, p) => {                                                // slow crane move + pointer parallax
     camera.position.copy(eye).addScaledVector(side, Math.sin(t * .07) * (o.drift ?? .45) + p.x * .3); camera.position.y += Math.sin(t * .09 + 1) * .1 + p.y * .14
     camera.lookAt(look3.x + p.x * .15, look3.y + p.y * .08, look3.z)
-    lamps.forEach((l, i) => { l.intensity = l.userData.p * (.9 + .07 * Math.sin(t * 6.1 + i * 2) * Math.sin(t * 2.3 + i)) }); w.floats?.userData.tick(t); w.tick?.(t, p)
+    lamps.forEach((l, i) => { l.intensity = l.userData.p * (.9 + .07 * Math.sin(t * 6.1 + i * 2) * Math.sin(t * 2.3 + i)) }); w.floats?.userData.tick(t, camera); w.tick?.(t, p)
   }
   w.finish = () => { scene.traverse(q => { if (q.isLight) q.layers.enableAll(); if (q.userData.noMirror) w.mirrorHide.push(q) }); return w }
   return w

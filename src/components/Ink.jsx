@@ -1,6 +1,7 @@
 import React, { useRef, useState, useCallback } from 'react'
-import { Pen, Highlighter, Eraser, Undo2, Redo2, Trash2, MousePointer2, WandSparkles, Shapes, Slash, MoveUpRight, Square, Circle, Triangle } from 'lucide-react'
-import { strokePath, strokePathOnce, eraseInk, shapePoints } from '../lib/ink'
+import { Pen, Highlighter, Eraser, Undo2, Redo2, Trash2, MousePointer2, WandSparkles, Shapes, Sparkles, Slash, MoveUpRight, Square, Circle, Triangle } from 'lucide-react'
+import { strokePath, strokePathOnce, eraseInk, shapePoints, strokesBBox } from '../lib/ink'
+import { nearestShape } from '../lib/shapes'
 import ColorBox from './ColorBox'
 
 
@@ -15,11 +16,11 @@ export function useStrokeHistory(strokes, onChange) {
   return { commit, undo, redo }
 }
 
-const SHAPES = [['line', Slash, 'Line'], ['arrow', MoveUpRight, 'Arrow'], ['rect', Square, 'Rectangle'], ['ellipse', Circle, 'Circle'], ['triangle', Triangle, 'Triangle']]
+const SHAPES = [['auto', Sparkles, 'Any shape'], ['line', Slash, 'Line'], ['arrow', MoveUpRight, 'Arrow'], ['rect', Square, 'Rectangle'], ['ellipse', Circle, 'Circle'], ['triangle', Triangle, 'Triangle']]
 const KINDS = [['pen', 'Pen'], ['highlighter', 'Highlighter'], ['shape', 'Shapes'], ['text', 'Text']]
 /* Second row under the toolbar: what the eraser takes, or which shape to draw. */
 export function ToolOptions({ tool, eraser, setEraser, shape, setShape, withText }) {
-  if (tool === 'shape') return <div className="tool-row">{SHAPES.map(([k, I, label]) => <button key={k} className={'chip' + (shape === k ? ' on' : '')} onClick={() => setShape(k)}><I size={16} /> {label}</button>)}</div>
+  if (tool === 'shape') return <div className="tool-row">{SHAPES.map(([k, I, label]) => <button key={k} className={'chip' + (shape === k ? ' on' : '')} onClick={() => setShape(k)}><I size={16} /> {label}</button>)}{shape === 'auto' && <small>Draw it roughly: it becomes the nearest shape</small>}</div>
   if (tool !== 'eraser') return null
   const { kinds, whole, size } = eraser
   return <div className="tool-row">
@@ -62,7 +63,7 @@ export function InkToolbar({ tool, setTool, color, setColor, size, setSize, onUn
  * transform(clientX, clientY) -> [x,y] can be overridden (used by infinite canvas).
  */
 export function InkLayer({ strokes, commit, tool, color, size, width, height, className, style, toPoint, gTransform, enabled = true, children, eraser, shape, onErase, onEraseEnd }) {
-  const svgRef = useRef(null), liveRef = useRef(null), cur = useRef(null), erasing = useRef(null), ring = useRef(null)
+  const svgRef = useRef(null), liveRef = useRef(null), cur = useRef(null), erasing = useRef(null), ring = useRef(null), still = useRef(null)
   const [draft, setDraft] = useState(null)                                // what is left while rubbing; saved once, when the pen lifts
 
   const pt = e => {
@@ -84,8 +85,16 @@ export function InkLayer({ strokes, commit, tool, color, size, width, height, cl
     if (rub) { erasing.current = { next: strokes, x: e.clientX, y: e.clientY }; onErase?.(null); rubTo(e); return }
     const [x, y] = pt(e)
     cur.current = { pts: [[x, y, e.pressure || 0.5]], color, size: tool === 'highlighter' ? size * 4 : size, tool, pressure: e.pointerType === 'pen' }
-    if (tool === 'shape') cur.current.from = [x, y]
-    draw()
+    if (tool === 'shape' && shape !== 'auto') cur.current.from = [x, y]
+    else if (tool === 'shape') cur.current.tool = 'pen'
+    hold(e); draw()
+  }
+  const snap = s => { const pts = nearestShape(s.pts); return pts && { pts, color: s.color, size: s.size, tool: 'shape' } }
+  const hold = e => {                                                     // pen held still at the end of a drawing: tidy it up right away
+    const s = cur.current; if (!shape || !s || s.from || s.tool !== 'pen') return
+    if (still.current && Math.hypot(e.clientX - still.current.x, e.clientY - still.current.y) < 5) return
+    clearTimeout(still.current?.timer)
+    still.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { const b = strokesBBox([s]), n = cur.current === s && Math.hypot(b.x1 - b.x0, b.y1 - b.y0) > 45 && snap(s); if (n) { cur.current = { ...n, done: true }; draw() } }, 600) }
   }
   const unit = e => { const a = pt(e), b = pt({ clientX: e.clientX + 10, clientY: e.clientY }); return (b[0] - a[0]) / 10 }     // page units per screen pixel
   const showRing = e => {
@@ -102,24 +111,25 @@ export function InkLayer({ strokes, commit, tool, color, size, width, height, cl
   const move = e => {
     if (erasing.current) { rubTo(e); return }
     if (tool === 'eraser') showRing(e)
-    if (!cur.current) return
+    if (!cur.current || cur.current.done) return
     e.preventDefault()
     if (cur.current.from) { cur.current.pts = shapePoints(shape, cur.current.from, pt(e)); draw(); return }
     const evs = e.nativeEvent.getCoalescedEvents ? e.nativeEvent.getCoalescedEvents() : [e.nativeEvent]
     for (const ev of evs) { const [x, y] = pt(ev); cur.current.pts.push([+x.toFixed(1), +y.toFixed(1), +(ev.pressure || 0.5).toFixed(2)]) }
-    draw()
+    hold(e); draw()
   }
   const up = () => {
+    clearTimeout(still.current?.timer); still.current = null
     if (erasing.current) {
       const { next } = erasing.current; erasing.current = null; setDraft(null)
       if (onEraseEnd) onEraseEnd(next); else if (next !== strokes) commit(next)
       return
     }
     if (!cur.current) return
-    const { from, ...s } = cur.current; cur.current = null
+    const { from, done, ...s } = cur.current; cur.current = null
     if (liveRef.current) liveRef.current.setAttribute('d', '')
     if (from && s.pts.length < 2) return                                  // a tap, not a shape
-    commit([...strokes, s])
+    commit([...strokes, tool === 'shape' && !from && !done && snap(s) || s])
   }
   const draw = () => {
     const s = cur.current
@@ -150,7 +160,7 @@ export function useInkTools(initial = 'pen') {
   const [size, setSize] = useState(4)
   const [eraser, setE] = useState(() => { try { return { ...ERASER, ...JSON.parse(localStorage.getItem('inkwell-eraser')) } } catch { return ERASER } })
   const setEraser = p => setE(e => { const n = { ...e, ...p }; try { localStorage.setItem('inkwell-eraser', JSON.stringify(n)) } catch { /* private mode */ } return n })
-  const [shape, setShape] = useState('rect')
+  const [shape, setShape] = useState('auto')
   return { tool, setTool, color, setColor, size, setSize, eraser, setEraser, shape, setShape }
 }
 

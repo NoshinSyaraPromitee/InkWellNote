@@ -8,8 +8,8 @@ const LABELS = {
 export const THEMES = {
   library: { name: 'Grand Library', split: false, ...LABELS },
   autumn: { name: 'Autumnal', split: false, ...LABELS },
-  ocean: { name: 'Ocean', split: true, tagline: 'Your notes, your thoughts', ...LABELS },
-  cottage: { name: 'Cottage Forest', split: true, tagline: 'Your notes, your world', ...LABELS },
+  ocean: { name: 'Ocean', split: true, ...LABELS },
+  cottage: { name: 'Cottage Forest', split: true, ...LABELS },
   girl: { name: "I'm Just a Girl", split: false, ...LABELS }
 }
 

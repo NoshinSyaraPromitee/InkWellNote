@@ -40,12 +40,12 @@
   --side-bg:#c4552f; --side-fg:#fff2e2; --side-active:rgba(255,255,255,.18); --side-icon:#ffe2c4; --side-border:0;
   --font-nav:'Nunito',sans-serif; --nav-size:17px;
   --main-bg:repeating-linear-gradient(90deg,rgba(120,70,30,.08) 0 2px,transparent 2px 130px),linear-gradient(180deg,#e7c896,#dcb67e);
-  --grid-title:#7a3a12;
+  --grid-title:#4a1f08;
   --paper:#fbf2df; --ink:#2f2116; --paper-shadow:0 10px 24px rgba(90,45,10,.35); --paper-radius:6px;
   --card-bg:linear-gradient(#fdf6e6,#f6e9cf); --card-shadow:0 8px 16px rgba(90,45,10,.35),0 1px 0 #e6d2a8; --card-radius:4px;
   --font-head:'Nunito',sans-serif; --font-body:'Kalam',cursive; --font-ui:'Nunito',sans-serif; --font-card-title:'Kalam',cursive;
   --body-size:20px; --body-size-sm:18px;
-  --accent:#c4552f; --accent-fg:#fff; --line:rgba(140,80,30,.25); --hover:rgba(196,85,47,.12);
+  --accent:#b14a26; --accent-fg:#fff; --line:rgba(140,80,30,.25); --hover:rgba(196,85,47,.12);
   --tag-bg:#f6d7b0; --tag-fg:#8a3f12; --field-bg:#fff9ee; --toolbar-bg:rgba(255,246,228,.92); --src-bg:#fffaf0;
   --board-bg:#efd9b2; --col-bg:rgba(196,85,47,.12);
 }
@@ -92,14 +92,14 @@
 .theme-ocean .empty-state{top:9%}
 .theme-ocean .empty-state h2,.theme-ocean .empty-state p{text-shadow:0 1px 14px rgba(255,255,255,.65)}
 .theme-ocean .empty-state svg{filter:drop-shadow(0 2px 10px rgba(255,255,255,.6))}
-.theme-ocean .big-new{background:#0f3a63;box-shadow:0 8px 24px rgba(8,30,60,.35)}
+.theme-ocean .big-new{box-shadow:0 8px 24px rgba(8,30,60,.35)}
 .theme-ocean .main .grid-title{text-shadow:0 1px 12px rgba(255,255,255,.7)}
 .mode-dark.theme-ocean{
   --header-bg:rgba(8,18,34,.45); --header-fg:#dbe7f7; --header-border:1px solid rgba(255,255,255,.12);
   --search-bg:rgba(255,255,255,.1); --search-border:1px solid rgba(255,255,255,.16); --search-fg:#b9cbe6;
   --side-bg:rgba(8,18,34,.5); --side-fg:#dbe7f7; --side-active:rgba(255,255,255,.12); --side-icon:#9fc0ea;
   --side-border:1px solid rgba(255,255,255,.12); --side-line:rgba(255,255,255,.12); --badge-bg:rgba(255,255,255,.12); --logo-text:#e3edf9; --logo-fg:#8fb7ea;
-  --list-bg:rgba(8,18,34,.35); --card-bg:rgba(20,34,58,.72); --paper:rgba(16,28,48,.9); --accent:#5d8fd0; --empty-fg:#e3edf9;
+  --list-bg:rgba(8,18,34,.35); --card-bg:rgba(20,34,58,.72); --paper:rgba(16,28,48,.9); --accent:#5d8fd0; --accent-fg:#08162a; --link:#8fb7ea; --empty-fg:#e3edf9;
   --toggle-bg:rgba(255,255,255,.1); --toggle-on:#33496d; --avatar-bg:#5d8fd0
 }
 .mode-dark.theme-ocean .bg-ocean{background:linear-gradient(#02060f,#0b1730 55%,#01050c)}
@@ -139,7 +139,7 @@
   --header-bg:rgba(30,38,26,.9); --header-fg:#e6ead9; --header-border:1px solid #3a4732;
   --search-bg:#2c3826; --search-fg:#c5cfb5; --side-bg:rgba(28,35,24,.8); --side-fg:#e6ead9; --side-active:#3a4a33; --side-icon:#b5cf98;
   --side-border:1px solid #3a4732; --side-line:#3a4732; --badge-bg:#3a4732; --logo-text:#eef1e4;
-  --list-bg:rgba(28,35,24,.62); --accent:#7aa36a; --empty-fg:#eef1e4; --toggle-bg:#2c3826; --toggle-on:#45563d; --avatar-bg:#7aa36a
+  --list-bg:rgba(28,35,24,.62); --accent:#7aa36a; --accent-fg:#14200f; --link:#a3c892; --empty-fg:#eef1e4; --toggle-bg:#2c3826; --toggle-on:#45563d; --avatar-bg:#7aa36a
 }
 .mode-dark.theme-cottage .frame{background:rgba(24,30,20,.35)}
 .theme-cottage .empty-state h2,.theme-cottage .empty-state p{text-shadow:0 1px 12px rgba(255,255,240,.8)}
@@ -157,7 +157,7 @@
   --card-bg:#fff1f3; --card-shadow:0 0 0 5px #fff,0 9px 20px rgba(150,50,90,.32); --card-radius:5px;
   --font-head:'DM Serif Display',serif; --font-body:'Caveat',cursive; --font-ui:'Quicksand',sans-serif; --font-card-title:'DM Serif Display',serif;
   --body-size:25px; --body-size-sm:22px;
-  --accent:#cf4674; --accent-fg:#fff; --line:rgba(207,70,116,.22); --hover:rgba(207,70,116,.1);
+  --accent:#c23a68; --accent-fg:#fff; --line:rgba(207,70,116,.22); --hover:rgba(207,70,116,.1);
   --tag-bg:#fbd3de; --tag-fg:#a12c57; --field-bg:#fff; --toolbar-bg:rgba(255,240,244,.95); --src-bg:rgba(255,252,252,.7);
   --board-bg:#fff2f5; --col-bg:rgba(207,70,116,.09); --avatar-bg:#cf4674; --toggle-bg:#fff; --toggle-on:#fbd3de
 }

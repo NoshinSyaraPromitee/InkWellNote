@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Star, StarOff, Share2, Trash2, Download, Globe, CalendarDays, ArchiveRestore } from 'lucide-react'
 import { getNote, saveNote, deleteNote, trashNote, restoreNote } from '../lib/db'
 import { backlinks } from '../lib/text'
+import { tap } from '../lib/tap'
 import { cleanTag } from '../lib/safe'
 import { strokesToSvg } from './Ink'
 import { publishHtml } from '../lib/markdown'
@@ -16,8 +17,8 @@ function TagEditor({ tags, onChange }) {
   const [v, setV] = useState('')
   const add = () => { const t = cleanTag(v); if (t && !tags.includes(t)) onChange([...tags, t]); setV('') }
   return <div className="tags-edit">
-    {tags.map(t => <span key={t} className="tag" onClick={() => onChange(tags.filter(x => x !== t))}>#{t} x</span>)}
-    <input value={v} placeholder="+ tag" onChange={e => setV(e.target.value)} onKeyDown={e => (e.key === 'Enter' || e.key === ',') && (e.preventDefault(), add())} onBlur={add} />
+    {tags.map(t => <span key={t} className="tag" title="Remove tag" {...tap(() => onChange(tags.filter(x => x !== t)))}>#{t} x</span>)}
+    <input aria-label="Add a tag" value={v} placeholder="+ tag" onChange={e => setV(e.target.value)} onKeyDown={e => (e.key === 'Enter' || e.key === ',') && (e.preventDefault(), add())} onBlur={add} />
   </div>
 }
 
@@ -76,7 +77,7 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
         {!wide && <PaperDecor theme={theme} />}
         <div className="note-head">
           <button className="icon" onClick={close} title="Back"><ArrowLeft /></button>
-          <input className="title" value={note.title} maxLength={300} onChange={e => update({ title: e.target.value })} />
+          <input className="title" aria-label="Note title" value={note.title} maxLength={300} onChange={e => update({ title: e.target.value })} />
           <div className="note-actions">
             <button className="icon" onClick={() => update({ pinned: note.pinned ? 0 : 1 })} title="Pin / star">{note.pinned ? <StarOff size={18} /> : <Star size={18} />}</button>
             <button className="icon" onClick={share} title="Share"><Share2 size={18} /></button>
@@ -93,16 +94,16 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
         {!!note.trashed && <div className="trash-banner">This note is in the trash.
           <button className="btn" onClick={async () => { await restoreNote(note.id); update({ trashed: 0 }) }}><ArchiveRestore size={16} /> Restore</button></div>}
         <div className="note-meta">
-          <select value={note.notebookId || ''} onChange={e => update({ notebookId: e.target.value || null })}>
+          <select aria-label="Folder" value={note.notebookId || ''} onChange={e => update({ notebookId: e.target.value || null })}>
             <option value="">No folder</option>
             {notebooks.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
-          <label className="date"><CalendarDays size={14} /><input type="date" value={note.date || ''} onChange={e => update({ date: e.target.value || null })} /></label>
+          <label className="date"><CalendarDays size={14} /><input type="date" aria-label="Date" value={note.date || ''} onChange={e => update({ date: e.target.value || null })} /></label>
           <TagEditor tags={note.tags || []} onChange={tags => update({ tags })} />
         </div>
         <Editor note={note} update={update} openTitle={openTitle} />
         {bl.length > 0 && <div className="backlinks">
-          <b>Linked from</b>{bl.map(b => <a key={b.id} onClick={() => open(b.id)}>{b.title}</a>)}
+          <b>Linked from</b>{bl.map(b => <a key={b.id} {...tap(() => open(b.id))}>{b.title}</a>)}
         </div>}
       </div>
     </div>)

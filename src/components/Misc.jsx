@@ -16,10 +16,10 @@ function PassForm({ fields, submit, label, onDone }) {
     setBusy(false)
   }
   return <form className="pass-form" onSubmit={go}>
-    {fields.map((f, i) => <input key={i} type="password" placeholder={f} value={v[i]} maxLength={256} autoComplete="off"
+    {fields.map((f, i) => <input key={i} type="password" aria-label={f} placeholder={f} value={v[i]} maxLength={256} autoComplete="off"
       onChange={e => setV(a => a.map((x, k) => k === i ? e.target.value : x))} />)}
     <button className="btn primary" disabled={busy}>{label}</button>
-    {msg && <span className="pass-msg">{msg}</span>}
+    {msg && <span className="pass-msg" role="status">{msg}</span>}
   </form>
 }
 
@@ -43,7 +43,7 @@ export function SettingsView({ settings, setSettings, lockNow }) {
       <h2>Settings</h2>
       <h3>Theme</h3>
       <div className="theme-pick">
-        {Object.entries(THEMES).map(([k, t]) => <button key={k} className={'theme-swatch ts-' + k + (settings.theme === k ? ' on' : '')} onClick={() => set({ theme: k })}>
+        {Object.entries(THEMES).map(([k, t]) => <button key={k} aria-pressed={settings.theme === k} className={'theme-swatch ts-' + k + (settings.theme === k ? ' on' : '')} onClick={() => set({ theme: k })}>
           <span className="sw" style={{ background: `url(${posterUrl(k, settings.mode === 'dark')}) 62% 50%/cover` }} /><b>{t.name}</b></button>)}
       </div>
       <h3>Appearance</h3>
@@ -62,7 +62,7 @@ export function SettingsView({ settings, setSettings, lockNow }) {
       <p className="muted">Install Inkwell on this tablet so it opens like a normal app, full screen and offline.</p>
       <div className="row"><InstallButton variant="settings" /></div>
       <h3>Your name</h3>
-      <input className="name-input" value={settings.userName || ''} maxLength={60} placeholder="Shown as your avatar initial" onChange={e => set({ userName: e.target.value })} />
+      <input className="name-input" aria-label="Your name" value={settings.userName || ''} maxLength={60} placeholder="Shown as your avatar initial" onChange={e => set({ userName: e.target.value })} />
       <h3>Stylus</h3>
       <label><input type="checkbox" checked={settings.penOnly} onChange={e => set({ penOnly: e.target.checked })} /> Pen-only drawing (fingers scroll / pan). Turns on automatically the first time your stylus touches the screen.</label>
 
@@ -70,7 +70,7 @@ export function SettingsView({ settings, setSettings, lockNow }) {
       <p className="muted">Notes, drawings, PDFs and recordings are encrypted on this device (AES-256-GCM). The key is made from your passphrase and only kept in memory while the app is unlocked.</p>
       <div className="row">
         <span>Lock automatically after</span>
-        <select value={settings.autoLock} onChange={e => set({ autoLock: +e.target.value })}>
+        <select aria-label="Lock automatically after" value={settings.autoLock} onChange={e => set({ autoLock: +e.target.value })}>
           {[[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [0, 'Never']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
         <span>of inactivity</span>
@@ -107,7 +107,7 @@ export function SettingsView({ settings, setSettings, lockNow }) {
           if (!f) return
           try { setMsg(await doImport(f)) } catch (x) { setMsg('Import failed: ' + x.message) }
         }} />
-        {msg && <span className="pass-msg">{msg}</span>}
+        {msg && <span className="pass-msg" role="status">{msg}</span>}
       </div>
       {pendingFile && <PassForm fields={['Backup password']} label="Unlock & import" submit={([p]) => doImport(pendingFile, p)} />}
 
@@ -115,11 +115,11 @@ export function SettingsView({ settings, setSettings, lockNow }) {
       <button className="btn" onClick={async () => { const ok = await navigator.storage?.persist?.(); setMsg(ok ? 'Storage is persistent - the browser will not clear your notes.' : 'Browser declined persistent storage (install the app to improve this).') }}>Make storage persistent</button>
 
       <h3>About</h3>
-      <p className="muted">Your notes stay encrypted on this device. <a href="/privacy.html" target="_blank" rel="noopener">Privacy and terms</a> &middot; <a href="/licenses.txt" target="_blank" rel="noopener">Open-source licences</a></p>
+      <p className="muted">Your notes stay encrypted on this device. <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a> &middot; <a href="/privacy.html#terms" target="_blank" rel="noopener">Terms</a> &middot; <a href="/privacy.html#storage" target="_blank" rel="noopener">Cookies and storage</a> &middot; <a href="/privacy.html#accessibility" target="_blank" rel="noopener">Accessibility</a> &middot; <a href="/privacy.html#contact" target="_blank" rel="noopener">Contact</a> &middot; <a href="/licenses.txt" target="_blank" rel="noopener">Open-source licences</a></p>
       <h3 className="danger-h">Erase this device</h3>
       <p className="muted">Deletes the vault, settings and offline cache from this device. Export a backup first if you want to keep anything.</p>
       <div className="row">
-        <input className="name-input" value={eraseText} onChange={e => setEraseText(e.target.value)} placeholder="Type ERASE to confirm" />
+        <input className="name-input" aria-label="Type ERASE to confirm" value={eraseText} onChange={e => setEraseText(e.target.value)} placeholder="Type ERASE to confirm" />
         <button className="btn danger" disabled={eraseText !== 'ERASE'} onClick={async () => { await eraseEverything(); location.reload() }}>Erase everything</button>
       </div>
     </div>)

@@ -8,6 +8,9 @@ import { TEMPLATES } from '../lib/templates'
 import { Stars, Pines, Gingham, Bow, CardDecor, SidebarDecor, Thumb, EmptyBook } from './Decor'
 import { noteText } from '../lib/text'
 import { cleanTag } from '../lib/safe'
+import { tap } from '../lib/tap'
+import { quote } from '../lib/quotes'
+import Modal from './Modal'
 import InstallButton from './InstallButton'
 
 export const TYPE_ICON = { doc: FileText, ink: PenTool, canvas: Shapes, kanban: KIcon, table: Table2, pdf: FileType2, scan: ScanLine }
@@ -31,10 +34,10 @@ export function Header({ theme, onNew, q, setQ, onSearch, mode, setMode, userNam
       {T.split && <Logo theme={theme} />}
       {!T.split && <h1 className="brand">{T.title[0]}<br /><span>{T.title[1]}</span></h1>}
       {!T.split && <button className="new-btn" onClick={onNew}>{theme === 'library' ? <Feather size={20} /> : theme === 'girl' ? <Bow size={24} /> : <Plus size={20} />}<span>{T.newLabel}</span></button>}
-      {T.split && <label className="search wide"><Search size={20} /><input placeholder="Search notes..." value={q} maxLength={200} onChange={e => setQ(e.target.value)} onFocus={onSearch} /></label>}
+      {T.split && <label className="search wide"><Search size={20} /><input aria-label="Search notes" placeholder="Search notes..." value={q} maxLength={200} onChange={e => setQ(e.target.value)} onFocus={onSearch} /></label>}
       <span className="grow" />
       {!T.split && <label className="search">
-        <input placeholder="Search" value={q} maxLength={200} onChange={e => setQ(e.target.value)} onFocus={onSearch} />
+        <input aria-label="Search notes" placeholder="Search" value={q} maxLength={200} onChange={e => setQ(e.target.value)} onFocus={onSearch} />
         <Search size={18} />
       </label>}
       <button className={'mode-toggle ' + mode} onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')} title="Light / dark">
@@ -53,8 +56,8 @@ function NotebookTree({ notebooks, parent = null, filter, setFilter, depth = 0 }
     const has = notebooks.some(x => x.parentId === b.id)
     return <div key={b.id}>
       <div className={'nb' + (filter.kind === 'notebook' && filter.value === b.id ? ' on' : '')} style={{ paddingLeft: 12 + depth * 14 }}>
-        <button className="tw" onClick={() => setOpen(o => ({ ...o, [b.id]: !o[b.id] }))}>{has ? (open[b.id] ? <ChevronDown size={14} /> : <ChevronRight size={14} />) : <i style={{ width: 14, display: 'inline-block' }} />}</button>
-        <span className="nb-name" onClick={() => setFilter({ kind: 'notebook', value: b.id })}>{b.name}</span>
+        <button className="tw" aria-label={(open[b.id] ? 'Close ' : 'Open ') + b.name} disabled={!has} onClick={() => setOpen(o => ({ ...o, [b.id]: !o[b.id] }))}>{has ? (open[b.id] ? <ChevronDown size={14} /> : <ChevronRight size={14} />) : <i style={{ width: 14, display: 'inline-block' }} />}</button>
+        <span className="nb-name" {...tap(() => setFilter({ kind: 'notebook', value: b.id }))}>{b.name}</span>
         <span className="nb-act">
           <button title="Sub-folder" onClick={() => { const name = prompt('Sub-folder name'); if (name) { addNotebook(name, b.id); setOpen(o => ({ ...o, [b.id]: true })) } }}><FolderPlus size={13} /></button>
           <button title="Rename" onClick={() => { const name = prompt('Rename', b.name); if (name) updateNotebook(b.id, { name }) }}><Pencil size={13} /></button>
@@ -113,13 +116,13 @@ export function BottomBar({ theme, mode, view, setView, filter, setFilter, noteb
 
 export function TagPill({ tag }) {
   const c = tagColor(tag)
-  return <span className="tag-pill" style={{ color: c, background: c + '22' }}>{tag}</span>
+  return <span className="tag-pill" style={{ color: `color-mix(in srgb,${c} 35%,var(--ink))`, background: c + '22' }}>{tag}</span>
 }
 
 export function ViewToggle({ value, onChange }) {
-  return <div className="view-toggle" role="tablist">
-    <button className={value === 'gallery' ? 'on' : ''} onClick={() => onChange('gallery')}>GALLERY</button>
-    <button className={value === 'list' ? 'on' : ''} onClick={() => onChange('list')}>LIST</button>
+  return <div className="view-toggle" role="group" aria-label="Show notes as">
+    <button aria-pressed={value === 'gallery'} className={value === 'gallery' ? 'on' : ''} onClick={() => onChange('gallery')}>GALLERY</button>
+    <button aria-pressed={value === 'list'} className={value === 'list' ? 'on' : ''} onClick={() => onChange('list')}>LIST</button>
   </div>
 }
 
@@ -148,8 +151,8 @@ export function SelectBar({ sel, setSel, notes, notebooks, inTrash }) {
 const SelectBtn = ({ notes, setSel }) => notes.length > 0 && <button className="select-btn" onClick={() => setSel(new Set())}><CheckSquare size={17} /> Select</button>
 /* Card behaviour: a tap opens or ticks; a long press (or right click) starts selecting. */
 const cardProps = (n, sel, setSel, open) => ({
-  'aria-selected': sel ? sel.has(n.id) : undefined,
-  onClick: () => { if (!sel) return open(n.id); const s = new Set(sel); s.delete(n.id) || s.add(n.id); setSel(s) },
+  'aria-pressed': sel ? sel.has(n.id) : undefined,
+  ...tap(() => { if (!sel) return open(n.id); const s = new Set(sel); s.delete(n.id) || s.add(n.id); setSel(s) }),
   onContextMenu: e => { e.preventDefault(); if (!sel) setSel(new Set([n.id])) }
 })
 const Tick = ({ on }) => <i className={'tick' + (on ? ' on' : '')}>{on && <Check size={15} />}</i>
@@ -210,21 +213,18 @@ export function EmptyState({ theme, onNew }) {
   return (
     <div className="empty-state">
       <EmptyBook theme={theme} />
-      <h2>{THEMES[theme].tagline}</h2>
-      <p>Create a new note to get started!</p>
+      <h2 className="quote">{quote()}</h2>
       <button className="big-new" onClick={onNew}><Plus size={20} /> New Note</button>
     </div>)
 }
 
 export function TemplatePicker({ onPick, onClose }) {
   return (
-    <div className="modal-back" onClick={onClose}>
-      <div className="modal paper" onClick={e => e.stopPropagation()}>
-        <div className="row"><h2>Start something new</h2><span className="grow" /><button onClick={onClose}><X /></button></div>
+    <Modal label="Start something new" onClose={onClose}>
+        <div className="row"><h2>Start something new</h2><span className="grow" /><button onClick={onClose} aria-label="Close"><X /></button></div>
         <div className="tpl-grid">
           {TEMPLATES.map(t => { const I = TYPE_ICON[t.type] || FileText
             return <button key={t.id} className="tpl" onClick={() => onPick(t)}><I size={26} /><b>{t.name}</b></button> })}
         </div>
-      </div>
-    </div>)
+    </Modal>)
 }

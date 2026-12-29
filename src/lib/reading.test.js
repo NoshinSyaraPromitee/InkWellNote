@@ -3,6 +3,8 @@ import { describe, it, expect } from 'vitest'
 import { splitLines } from './handwriting'
 import { charTable, decode, makeWords } from './ctc'
 import { dueWords } from './text'
+import { nearestShape } from './shapes'
+import { catchTree } from './walk'
 
 const letter = (x, y, h = 20) => ({ tool: 'pen', size: 3, pts: [[x, y, .5], [x + 8, y + h / 2, .5], [x, y + h, .5]] })
 
@@ -29,4 +31,30 @@ describe('choosing the words', () => {
 it('says how late a task is', () => {
   expect(dueWords('2026-12-24', '2026-12-27')).toBe('Overdue by 3 days')
   expect(dueWords('2026-12-27', '2026-12-27')).toBe('Due today')
+})
+
+/* Shapes as a hand draws them: wobbly, tilted, not quite closed. The answer is told by its corners. */
+describe('rough drawings become clean shapes', () => {
+  const rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(7), jitter = v => v + (rnd() - .5) * 7
+  const through = (...c) => c.slice(1).flatMap((b, i) => Array.from({ length: 24 }, (_, k) => [c[i][0] + (b[0] - c[i][0]) * k / 24, c[i][1] + (b[1] - c[i][1]) * k / 24])).concat([c.at(-1)])
+  const ring = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n * Math.PI * 2 - Math.PI / 2))
+  const name = pts => {
+    const s = nearestShape(pts.map(([x, y]) => [jitter(x), jitter(y), .5])); if (!s) return null
+    let n = 0; for (let i = 1; i < s.length - 1; i++) { const t = Math.abs(Math.atan2(s[i][1] - s[i - 1][1], s[i][0] - s[i - 1][0]) - Math.atan2(s[i + 1][1] - s[i][1], s[i + 1][0] - s[i][0])); if (Math.min(t, Math.PI * 2 - t) > .3) n++ }
+    return n
+  }
+  const spin = (p, a) => p.map(([x, y]) => [300 + (x - 300) * Math.cos(a) - (y - 300) * Math.sin(a), 300 + (x - 300) * Math.sin(a) + (y - 300) * Math.cos(a)])
+  const box = through([200, 220], [400, 220], [400, 380], [200, 380], [204, 226]), tri = through([300, 200], [400, 380], [200, 380], [296, 206])
+  it.each([
+    ['line', through([100, 100], [400, 160]), 0], ['circle', ring(60, a => [300 + 100 * Math.cos(a), 300 + 100 * Math.sin(a)]), 0], ['oval', ring(60, a => [300 + 160 * Math.cos(a), 300 + 80 * Math.sin(a)]), 0],
+    ['box', box, 3], ['tilted box', spin(box, .5), 3], ['triangle', tri, 2], ['diamond', spin(through([200, 200], [400, 200], [400, 400], [200, 400], [203, 206]), Math.PI / 4), 3],
+    ['hexagon', through(...ring(6, a => [300 + 110 * Math.cos(a), 300 + 110 * Math.sin(a)])), 5], ['star', through(...ring(10, a => { const r = Math.round((a + Math.PI / 2) / (Math.PI / 5)) % 2 ? 50 : 120; return [300 + r * Math.cos(a), 300 + r * Math.sin(a)] })), 9],
+    ['heart', ring(72, a => { const t = a + Math.PI / 2; return [300 + 96 * Math.sin(t) ** 3, 300 - 6 * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t))] }), 1],
+    ['corner', through([100, 100], [100, 300], [300, 300]), 1]
+  ])('%s', (_, pts, bends) => { for (let i = 0; i < 40; i++) expect(name(pts)).toBe(bends) })
+  it('keeps handwriting that is no shape', () => expect(name(Array.from({ length: 80 }, (_, i) => [100 + i * 4, 200 + 50 * Math.sin(i / 5)]))).toBe(null))
+})
+
+it('a long swipe in the gallery stops at the tree, and the next one leaves it', () => {
+  expect(catchTree(1.75, -4.5)).toBeCloseTo(0); expect(catchTree(0, -6)).toBe(-6); expect(catchTree(8, 14)).toBe(10.5); expect(catchTree(10.5, 25)).toBe(21); expect(catchTree(3, 5)).toBe(5)
 })

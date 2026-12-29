@@ -30,7 +30,7 @@ function Page({ doc, num, strokes, commit, t }) {
   }, [vis, doc, num])
   return (
     <div className="pdf-page" ref={box} style={{ aspectRatio: `${W} / ${h}` }}>
-      <canvas ref={canvas} />
+      <canvas ref={canvas} role="img" aria-label={'PDF page ' + num} />
       <InkLayer strokes={strokes} commit={commit} tool={t.tool} color={t.color} size={t.size} eraser={t.eraser} shape={t.shape} width={W} height={h} className="pdf-ink" />
       <span className="page-num">{num}</span>
     </div>)

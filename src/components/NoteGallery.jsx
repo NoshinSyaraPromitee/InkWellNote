@@ -1,8 +1,9 @@
 /* "Walk the library": notes hang as framed prints in a round arcade around a courtyard (world/hall.js).
    Scroll / drag to walk, tap a print to step closer, tap again to open it. Some frames are doorways to other themes. */
+import { BAY, TURN, along, catchTree, pageX, stopAt, stopX } from '../lib/walk'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { Plus, Fish, TreeDeciduous, ZoomIn, ZoomOut } from 'lucide-react'
+import { Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { GALLERY, THEMES } from '../lib/themes'
 import { strokePath } from '../lib/ink'
 import { preview } from './Shell'
@@ -11,6 +12,7 @@ import { buildHall, PRINT } from '../world/hall'
 import { posterUrl } from './Decor'
 
 const MAX = 48 // most recent notes shown in the hall (the LIST view shows everything)
+
 const TW = 480, TH = Math.round(480 * 1.36)
 const TYPE_LABEL = { doc: 'DOCUMENT', ink: 'INK PAGE', canvas: 'CANVAS', kanban: 'BOARD', table: 'TABLE', pdf: 'PDF' }
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -151,7 +153,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
   latest.current = { open, onNew, onTheme }
   const [ready, setReady] = useState('')
   const [fontsOk, setFontsOk] = useState(false)
-  const [roomy, setRoomy] = useState(false)                               // looking across the courtyard instead of along the wall
+  const [roomy, setRoomy] = useState(false)                               // looking at the tree instead of along the wall
   const [now, setNow] = useState(null)                                    // the page you are standing at: { n, i, of }
   const night = mode === 'dark', room = theme + (night ? '-dark' : '')
   const shown = notes.slice(0, MAX)
@@ -160,7 +162,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
   // the ring holds every note once, then doorways to the other worlds, and repeats if there is room
   const doors = Object.keys(THEMES).filter(t => t !== theme)
   const list = useMemo(() => [...(shown.length ? shown : [null]), ...doors.map(d => ({ door: d }))], [key, theme]) // eslint-disable-line
-  const N = Math.max(24, Math.ceil(list.length / 4) * 4)
+  const N = Math.max(24, Math.ceil(list.length / BAY) * BAY)
 
   useEffect(() => { let alive = true; fontsFor(P).then(() => alive && setFontsOk(true)); return () => { alive = false } }, [P])
   useEffect(() => { dispatchEvent(new CustomEvent('inkwell-scene', { detail: false })); return () => { dispatchEvent(new CustomEvent('inkwell-scene', { detail: true })) } }, [])
@@ -192,7 +194,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
       for (const f of frames) scene.remove(f.group); own.forEach(o => o.dispose()); own = []
       prints = drawPrints(list, P, theme + mode, () => { prints.forEach(p => { p.t.needsUpdate = true }) }).map(({ c, l }) => { const t = tex(c), lt = tex(l); const m = new THREE.MeshBasicMaterial({ map: t, color: night ? 0xb8b8b8 : 0xd2d2d2 }), lm = new THREE.MeshBasicMaterial({ map: lt, transparent: true, depthWrite: false }); own.push(t, lt, m, lm); return { c, t, m, lm } })
       frames = Array.from({ length: N }, (_, s) => {
-        const g = new THREE.Group(), idx = (list.length - s % list.length) % list.length;              // in walking order: the next page is the next note
+        const g = new THREE.Group(), idx = (N - s) % N % list.length;              // in walking order: the next page is the next note
         W.slot(s).decompose(g.position, g.quaternion, g.scale)
         const pr = new THREE.Mesh(geo, prints[idx].m); pr.position.set(0, PY, .062); pr.userData.slot = s
         const lb = new THREE.Mesh(labelGeo, prints[idx].lm); lb.position.set(0, .64, .215); g.add(pr, lb); scene.add(g)
@@ -212,9 +214,8 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
     // walking: from the inner edge of the hall, turned towards the wall, so several pages show at once; or straight across the courtyard
     const WALL = () => ({ r: W.RI + .6, yaw: portrait() ? 1 : .8, y: 2.05, pitch: .02, fov: portrait() ? 80 : 72 })
     const D = () => { const { r, yaw } = WALL(), s = Math.sin(yaw), d = -r * s + Math.sqrt(r * r * s * s + R * R - r * r); return Math.atan2(d * Math.cos(yaw), r + d * s) }   // keeps the selected page in the middle of the view
-    const WALK = () => st.room ? { r: W.RI - .3, yaw: -Math.PI / 2, y: 2, pitch: .13, fov: portrait() ? 86 : 74 } : WALL()
+    const TREE = () => ({ r: W.RI - .3, yaw: -Math.PI / 2, y: 2, pitch: .13, fov: portrait() ? 86 : 74 })
     const FOCUS = () => ({ r: W.RI + .6, yaw: Math.PI / 2, y: PY + .05, pitch: 0, fov: portrait() ? 66 : 56 })
-    const poseFor = (kind, th) => ({ th, ...(kind === 'walk' ? WALK() : FOCUS()) })
     const tmpL = new THREE.Vector3(), tmpV = new THREE.Vector3(), ptr = { x: 0, y: 0 }
     function applyPose(p, t, amt) {
       const c = Math.cos(p.th), s = Math.sin(p.th), yaw = p.yaw - ptr.x * .09 * amt, bob = reduce ? 0 : Math.sin(t * .9) * .018 * amt
@@ -227,26 +228,25 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
     const mixPose = (a, b, f) => ({ th: lerp(a.th, b.th, f.m), r: lerp(a.r, b.r, f.c), yaw: lerp(a.yaw, b.yaw, f.q), y: lerp(a.y, b.y, f.c), pitch: lerp(a.pitch, b.pitch, f.c), fov: lerp(a.fov, b.fov, f.c) })
     const ease = t => ({ m: 1 - Math.pow(1 - t, 4), q: 1 - Math.pow(1 - t, 2), c: 1 - Math.pow(1 - t, 3) })
 
-    const st = { mode: 'walk', th: D(), thTarget: D(), glide: null, focusSlot: -1, pose: null, idle: 0, zoom: 1, zoomTo: 1, slot: -1, room: !reduce && toured !== theme }
-    toured = theme; setRoomy(st.room); st.pose = poseFor('walk', st.th); W.fov = () => lens(st.pose)
-    const zoomBy = f => { st.idle = 0; st.zoomTo = Math.min(1.4, Math.max(.45, st.zoomTo * f)) }
-    const startGlide = (to, then, dur = 950) => { st.glide = { from: { ...st.pose }, to, t0: performance.now(), dur: reduce ? 0 : dur, then }; st.mode = 'glide' }
+    const walkPose = x => { const { page, turn } = along(x), th = D() - page * STEP; return mixPose({ th, ...WALL() }, { th, ...TREE() }, { m: 0, q: turn, c: turn }) }
+    const start = !reduce && toured !== theme ? 0 : TURN                    // the tree first, then over to the notes
+    const st = { mode: 'walk', x: start, to: start, glide: null, focusSlot: -1, pose: null, idle: 0, zoom: 1, zoomTo: 1, slot: -1, room: false }
+    toured = theme; st.pose = walkPose(st.x); W.fov = () => lens(st.pose)
     let tour = 0
-    function lookAcross(on) {
-      clearTimeout(tour); st.room = on; setRoomy(on); st.idle = 0; if (st.mode === 'focus') { stepBack(); return }
-      startGlide(poseFor('walk', st.th), () => { st.mode = 'walk' }, 1900)
-    }
+    const touched = () => { clearTimeout(tour); st.idle = 0 }
+    const zoomBy = f => { touched(); st.zoomTo = Math.min(1.4, Math.max(.45, st.zoomTo * f)) }
+    const startGlide = (to, then, dur = 950) => { st.glide = { from: { ...st.pose }, to, t0: performance.now(), dur: reduce ? 0 : dur, then }; st.mode = 'glide' }
     function focusSlot(s) {
-      clearTimeout(tour)
+      touched()
       let a = frames[s].a; while (a - st.pose.th > Math.PI) a -= Math.PI * 2; while (a - st.pose.th < -Math.PI) a += Math.PI * 2
-      st.focusSlot = s; startGlide(poseFor('focus', a), () => { st.mode = 'focus'; st.th = st.thTarget = a + D() })
+      st.focusSlot = s; startGlide({ th: a, ...FOCUS() }, () => { st.mode = 'focus'; st.x = st.to = pageX(Math.round(-a / STEP)) })
     }
     function stepBack() {
       if (st.mode !== 'focus') return
-      st.th = st.thTarget = st.pose.th + D(); pillRef.current?.classList.remove('on')
-      startGlide(poseFor('walk', st.th), () => { st.mode = 'walk'; st.focusSlot = -1 })
+      pillRef.current?.classList.remove('on')
+      startGlide(walkPose(st.x), () => { st.mode = 'walk'; st.focusSlot = -1 })
     }
-    const stepPrint = d => { st.idle = 0; if (st.mode === 'focus') { focusSlot(((st.focusSlot - d) % N + N) % N); return } st.thTarget = (Math.round((st.thTarget - D()) / STEP) - d) * STEP + D() }
+    const stepPrint = d => { touched(); if (st.mode === 'focus') focusSlot(((st.focusSlot - d) % N + N) % N); else st.to = stopX(stopAt(st.to) + d) }
 
     const ray = new THREE.Raycaster(), ndc = new THREE.Vector2()
     function pick(cx, cy) {
@@ -254,7 +254,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
       const hit = ray.intersectObjects(frames.map(f => f.print), false)[0]; behind = hit ? hit.distance : Infinity; return hit ? hit.object.userData.slot : -1
     }
     let behind = Infinity                                                  // how far away the page under the pointer is
-    const floatAt = (x, y) => W.floats.userData.find(camera, canvas.getBoundingClientRect(), x, y, behind)
+    const floatAt = (x, y) => { pick(x, y); return W.floats.userData.find(camera, canvas.getBoundingClientRect(), x, y, st.room ? Infinity : behind) }      // across the courtyard, balloons come before pages
     function projectSlot(s) {
       const f = frames[s]; let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9
       for (const px of [-PW / 2, PW / 2]) for (const py of [PY - PH / 2, PY + PH / 2]) { tmpV.set(px, py, .08); f.group.localToWorld(tmpV); tmpV.project(camera); const sx = (tmpV.x + 1) / 2 * size.w, sy = (1 - tmpV.y) / 2 * size.h; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy) }
@@ -273,25 +273,26 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
 
     /* ---------- input ---------- */
     const fine = matchMedia('(pointer:fine)').matches
-    const onWheel = e => { e.preventDefault(); st.idle = 0; if (e.ctrlKey) zoomBy(Math.exp(e.deltaY * .004)); else if (st.mode === 'focus') stepBack(); else if (st.mode === 'walk') st.thTarget -= (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * .0016 }
+    const onWheel = e => { e.preventDefault(); touched(); if (e.ctrlKey) zoomBy(Math.exp(e.deltaY * .004)); else if (st.mode === 'focus') stepBack(); else if (st.mode === 'walk') st.to += (e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY) * .0016 / STEP }
     let drag = null, spread = 0; const fingers = new Map()                  // two fingers = pinch to zoom
     const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a.x - b.x, a.y - b.y) }
     const pointer = { x: -1, y: -1 }
-    const onDown = e => { st.idle = 0; if (e.target !== canvas) return; if (e.pointerType === 'touch') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { spread = gap(); drag = null; return } if (fingers.size < 2) drag = { x: e.clientX, y: e.clientY, th: st.thTarget, moved: false, id: e.pointerId } }
+    const onDown = e => { touched(); if (e.target !== canvas) return; if (e.pointerType === 'touch') fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { spread = gap(); drag = null; return } if (fingers.size < 2) drag = { x: e.clientX, y: e.clientY, to: st.to, moved: false, float: floatAt(e.clientX, e.clientY), id: e.pointerId } }
     const onMove = e => {
       pointer.x = e.clientX; pointer.y = e.clientY
       if (fingers.has(e.pointerId)) { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (fingers.size === 2) { const g = gap(); if (g > 0) zoomBy(spread / g); spread = g; return } }
       if (!drag || drag.id !== e.pointerId) return
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y
       if (Math.max(Math.abs(dx), Math.abs(dy)) > 6 && !drag.moved) { drag.moved = true; wrap.classList.add('dragging'); if (st.mode === 'focus') { stepBack(); drag = null; wrap.classList.remove('dragging'); return } }
-      if (drag.moved && st.mode === 'walk') st.thTarget = drag.th + (Math.abs(dx) > Math.abs(dy) ? dx : dy) * (e.pointerType === 'mouse' ? .0022 : .0042) * 18 / R
+      if (drag.moved && st.mode === 'walk') st.to = catchTree(drag.to, drag.to - (Math.abs(dx) > Math.abs(dy) ? dx : dy) * (e.pointerType === 'mouse' ? .0022 : .0042) * 18 / R / STEP)
     }
     const onUp = e => {
       fingers.delete(e.pointerId)
       if (!drag || drag.id !== e.pointerId) return
-      const wasDrag = drag.moved; drag = null; wrap.classList.remove('dragging'); if (wasDrag) return
-      const s = pick(e.clientX, e.clientY), f = floatAt(e.clientX, e.clientY)
-      if (f) { W.floats.userData.pop(f, e.clientX, e.clientY); return }
+      const wasDrag = drag.moved, f = Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 26 && drag.float; drag = null; wrap.classList.remove('dragging'); if (f) { st.to = stopX(stopAt(st.x)); W.floats.userData.pop(f, e.clientX, e.clientY); return }      // aimed where the finger went down: hands wobble and balloons drift
+      if (wasDrag) { if (along(st.to).turn) st.to = stopX(stopAt(st.to)); return }      // never left half turned
+      if (st.room) return                                                 // the pages across the courtyard are too far to choose
+      const s = pick(e.clientX, e.clientY)
       if (st.mode === 'walk' && s >= 0) focusSlot(s)
       else if (st.mode === 'focus') { if (s === st.focusSlot) openSlot(s); else if (s >= 0) focusSlot(s); else stepBack() }
     }
@@ -305,7 +306,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
     wrap.addEventListener('wheel', onWheel, { passive: false }); wrap.addEventListener('pointerdown', onDown)
     addEventListener('pointermove', onMove); addEventListener('pointerup', onUp); addEventListener('pointercancel', onUp); addEventListener('keydown', onKey)
     const ro = new ResizeObserver(measure); ro.observe(wrap)
-    api.current = { prev: () => stepPrint(-1), next: () => stepPrint(1), hang, zoom: zoomBy, openNow: () => { if (st.slot >= 0) openSlot(st.slot) }, look: () => lookAcross(!st.room) }
+    api.current = { prev: () => stepPrint(-1), next: () => stepPrint(1), hang, zoom: zoomBy, openNow: () => { if (st.slot >= 0) openSlot(st.slot) } }
 
     /* ---------- per frame ---------- */
     const pill = pillRef.current; let last = performance.now(), pillFor = -1
@@ -313,19 +314,20 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
     W.update = (t, p) => {
       const now = performance.now(), dt = Math.min(.08, (now - last) / 1000); last = now
       if (!begun) {                                                       // timed from the first picture on screen, so slow devices see it too
-        begun = true; st.pose = { ...st.pose, th: st.th + .3 }
-        startGlide(poseFor('walk', st.th), () => { st.mode = 'walk'; if (st.room) tour = setTimeout(() => lookAcross(false), 2600) }, 2200)      // a look at the courtyard first, then over to the notes
+        begun = true; st.pose = { ...st.pose, th: st.pose.th + .3 }
+        startGlide(walkPose(st.x), () => { st.mode = 'walk'; if (!st.x && !st.to) tour = setTimeout(() => { st.to = TURN }, 2600) }, 2200)
       }
       pull(t, { x: 0, y: 0 })                                             // lamps and living things (camera is set below)
       ptr.x = p.x; ptr.y = p.y; st.idle += dt
       if (st.mode === 'walk') {
-        if (st.idle > 9 && !reduce && !drag) st.thTarget -= dt * .035 * 12 / R                                              // left alone, the visit strolls on
-        st.th += (st.thTarget - st.th) * (reduce ? 1 : 1 - Math.exp(-dt / .36)); st.pose = poseFor('walk', st.th)
+        if (st.idle > 9 && !reduce && !drag) st.to += dt * .035 * 12 / R / STEP                                              // left alone, the visit strolls on
+        st.x += (st.to - st.x) * (reduce ? 1 : 1 - Math.exp(-dt / .36)); st.pose = walkPose(st.x)
       } else if (st.mode === 'glide') { const g = st.glide, k = g.dur ? Math.min(1, (now - g.t0) / g.dur) : 1; st.pose = mixPose(g.from, g.to, ease(k)); if (k >= 1) { st.glide = null; st.mode = 'focus'; g.then?.() } }
       st.zoom += (st.zoomTo - st.zoom) * (reduce ? 1 : 1 - Math.exp(-dt / .12))
-      const at = st.focusSlot >= 0 ? st.focusSlot : ((Math.round((st.thTarget - D()) / STEP) % N) + N) % N
+      const tree = st.focusSlot < 0 && along(st.x).turn > .5; if (tree !== st.room) { st.room = tree; setRoomy(tree) }
+      const at = st.focusSlot >= 0 ? st.focusSlot : ((-Math.round(along(st.to).page) % N) + N) % N
       if (at !== st.slot || ring.parent !== frames[at].group) { st.slot = at; frames[at].group.add(ring); const i = frames[at].idx; prints.forEach((p, j) => p.m.color.setScalar((j === i ? 1.08 : .6) * (night ? .6 : 1))); setNow({ n: frames[at].item, i, of: latest.current.list.length }) }
-      ring.material.opacity = st.room && st.focusSlot < 0 ? 0 : .82 + .18 * Math.sin(t * 2.6)
+      ring.material.opacity = st.room ? 0 : .82 + .18 * Math.sin(t * 2.6)
       wrap.classList.toggle('near', st.focusSlot >= 0)
       applyPose(st.pose, t, st.mode === 'focus' ? .25 : 1); camera.updateMatrixWorld()
       if (st.mode === 'focus' && pill) {
@@ -334,7 +336,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
         pill.classList.toggle('on', !over || pick(pointer.x, pointer.y) === st.focusSlot)
         pill.style.transform = over ? `translate(${pointer.x - r.left}px,${pointer.y - r.top}px) translate(-50%,-50%)` : `translate(${q.x + q.w / 2}px,${q.y + q.h * .8}px) translate(-50%,-50%)`
       } else pill?.classList.remove('on')
-      if (fine && st.mode === 'walk' && !drag && pointer.x >= 0) canvas.style.cursor = pick(pointer.x, pointer.y) >= 0 || floatAt(pointer.x, pointer.y) ? 'pointer' : ''
+      if (fine && st.mode === 'walk' && !drag && pointer.x >= 0) canvas.style.cursor = floatAt(pointer.x, pointer.y) || !st.room && pick(pointer.x, pointer.y) >= 0 ? 'pointer' : ''
     }
     hang(latest.current.list, latest.current.P)
     return () => {
@@ -351,7 +353,7 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
 
   return (
     <div className={'gallery g-' + theme + (P.light ? ' light' : '') + (ready === room ? ' ready' : '')} ref={wrapRef} style={{ '--g-ui': P.ui, '--g-wall': P.wall }}>
-      <canvas ref={canvasRef} className="g-canvas" />
+      <canvas ref={canvasRef} className="g-canvas" role="img" aria-label="Your notes hanging in a 3D gallery. The arrow buttons move between them; the List view shows them as plain text." />
       <div className="g-veil" style={{ backgroundImage: `url(${posterUrl(theme, night)})` }} />
       <div className="g-ui">
         <button className="g-new" onClick={onNew}><Plus size={16} /> NEW NOTE</button>
@@ -360,7 +362,6 @@ function Hall({ notes, theme, mode, open, onNew, onTheme, headline, toggle, onLo
           <button className="g-rbtn" onClick={() => api.current.next?.()} aria-label="Next note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></button>
           <button className="g-rbtn" onClick={() => api.current.zoom?.(1.18)} aria-label="Zoom out" title="Zoom out"><ZoomOut size={20} /></button>
           <button className="g-rbtn" onClick={() => api.current.zoom?.(1 / 1.18)} aria-label="Zoom in" title="Zoom in"><ZoomIn size={20} /></button>
-          <button className={'g-rbtn' + (roomy ? ' on' : '')} onClick={() => api.current.look?.()} aria-pressed={roomy} aria-label={roomy ? 'Back to the notes' : 'See the whole room'} title={roomy ? 'Back to the notes' : 'See the whole room'}>{theme === 'ocean' ? <Fish size={20} /> : <TreeDeciduous size={20} />}</button>
         </div>
         <div className="g-toggle">{toggle}</div>
         <div className="g-cap">

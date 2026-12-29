@@ -23,7 +23,7 @@ export function useWriting({ done, wait = 1700 }) {
   }
   const arm = () => { clearTimeout(timer.current); timer.current = setTimeout(() => { const s = ink.current; ink.current = []; convert(s) }, wait) }
   const armed = useRef(arm); armed.current = arm
-  const queue = stroke => { ink.current.push(stroke); arm() }
+  const queue = stroke => { if (stroke.tool === 'shape') return; ink.current.push(stroke); arm() }
   useEffect(() => {                                                      // never read while the pen is down: a slow word would be cut into letters
     const down = () => clearTimeout(timer.current), up = () => ink.current.length && armed.current()
     addEventListener('pointerdown', down, true); addEventListener('pointerup', up); addEventListener('pointercancel', up)

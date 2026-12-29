@@ -16,12 +16,22 @@ function youtubeId(url) {
   return m && m[1]
 }
 
+/* Nothing is asked from YouTube until the video is tapped. */
+globalThis.document?.addEventListener('click', e => {
+  const a = e.target.closest?.('a.yt-load'), id = a && youtubeId(a.href)
+  if (!id) return
+  e.preventDefault(); e.stopPropagation()
+  const f = document.createElement('iframe')
+  f.title = 'YouTube video'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'
+  f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation')
+  f.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1`
+  a.replaceWith(f)
+}, true)
+
 /* ---------- XSS guard: everything rendered from Markdown passes through these rules ---------- */
-const YT = /^https:\/\/www\.youtube-nocookie\.com\/embed\/[\w-]{11}$/
 const SAFE_HREF = /^(?:https?:|mailto:)/i
 const SAFE_SRC = /^(?:blob:|data:image\/(?:png|jpe?g|gif|webp);base64,)/i
 DOMPurify.addHook('uponSanitizeElement', (node, data) => {
-  if (data.tagName === 'iframe' && !YT.test(node.getAttribute?.('src') || '')) node.remove()
   if (data.tagName === 'input' && node.getAttribute?.('type') !== 'checkbox') node.remove()
 })
 DOMPurify.addHook('afterSanitizeAttributes', node => {
@@ -31,18 +41,12 @@ DOMPurify.addHook('afterSanitizeAttributes', node => {
     if (node.getAttribute('href')) { node.setAttribute('target', '_blank'); node.setAttribute('rel', 'noopener noreferrer nofollow') }
   }
   if ((node.tagName === 'IMG' || node.tagName === 'AUDIO' || node.tagName === 'VIDEO') && node.hasAttribute('src') && !SAFE_SRC.test(node.getAttribute('src'))) node.removeAttribute('src')
-  if (node.tagName === 'IFRAME') {
-    node.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation')
-    node.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin')
-    node.setAttribute('allow', 'encrypted-media; picture-in-picture; fullscreen')
-    node.setAttribute('loading', 'lazy')
-  }
   if (node.tagName === 'BLOCKQUOTE' && /^\s*["\u201c\u2018']/.test(node.textContent)) node.classList.add('hang')
   // inline styles are only kept on maths (KaTeX needs them)
   if (node.hasAttribute?.('style') && !(node.closest && node.closest('.katex'))) node.removeAttribute('style')
 })
 const PURIFY = {
-  ADD_TAGS: ['iframe'], ADD_ATTR: ['allowfullscreen', 'data-wiki', 'data-task', 'target', 'download'],
+  ADD_ATTR: ['data-wiki', 'data-task', 'target', 'download'],
   FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select', 'object', 'embed', 'base', 'meta', 'link'],
   FORBID_ATTR: ['srcset', 'action', 'formaction', 'xlink:href'],
   // DOMPurify's default rule plus blob: (attachments); the hooks above narrow href/src further
@@ -61,16 +65,16 @@ export function renderMarkdown(src, fileUrls = {}) {
   s = s.replace(/!\[\[file:([\w]+)(?:\|([^\]]*))?\]\]/g, (_, id, name) => {
     const f = fileUrls[id]
     if (!f) return keep(`<span class="missing">[attachment ${esc(name || id)}]</span>`)
-    if (f.type.startsWith('image/')) return keep(`<img src="${f.url}" alt="${esc(f.name)}">`)
-    if (f.type.startsWith('audio/')) return keep(`<div class="audio"><span>${esc(name || f.name)}</span><audio controls src="${f.url}"></audio></div>`)
-    if (f.type.startsWith('video/')) return keep(`<video controls src="${f.url}"></video>`)
+    if (f.type.startsWith('image/')) return keep(`<img src="${f.url}" alt="${esc(name || f.name)}">`)
+    if (f.type.startsWith('audio/')) return keep(`<div class="audio"><span>${esc(name || f.name)}</span><audio controls aria-label="${esc(name || f.name)}" src="${f.url}"></audio></div>`)
+    if (f.type.startsWith('video/')) return keep(`<video controls aria-label="${esc(name || f.name)}" src="${f.url}"></video>`)
     return keep(`<a href="${f.url}" download="${esc(f.name)}">${esc(f.name)}</a>`)
   })
   s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]*))?\]\]/g, (_, t, label) =>
     keep(`<a class="wikilink" data-wiki="${esc(t.trim())}">${esc(label || t)}</a>`))
   s = s.replace(/^\s*(https?:\/\/\S+)\s*$/gm, (line, url) => {
     const id = youtubeId(url)
-    return id ? keep(`<div class="embed"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="YouTube video" allowfullscreen></iframe></div>`) : line
+    return id ? keep(`<div class="embed"><a class="yt-load" href="https://www.youtube.com/watch?v=${id}"><b>Play YouTube video</b><small>Loads from YouTube, so Google will see this visit</small></a></div>`) : line
   })
   let html = marked.parse(s)
   let ti = 0
@@ -82,7 +86,7 @@ export function renderMarkdown(src, fileUrls = {}) {
 
 /** Standalone HTML for "Publish": everything escaped + sanitised, strict CSP inside the file. */
 export function publishHtml(title, md, drawing) {
-  const body = renderMarkdown(md).replace(/<iframe[\s\S]*?<\/iframe>/g, ''), maths = body.includes('class="katex')     // only maths needs the outside style sheet
+  const body = renderMarkdown(md), maths = body.includes('class="katex')     // only maths needs the outside style sheet
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'${maths ? ' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net' : ''}; img-src data:">
 <title>${esc(title)}</title>

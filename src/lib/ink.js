@@ -1,15 +1,19 @@
 import { getStroke } from 'perfect-freehand'
 
 /* ---------- shapes: kept as strokes, so they can be coloured, moved, erased and exported like ink ---------- */
+const L = (...c) => c.slice(1).flatMap((b, i) => { const a = c[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8)); return Array.from({ length: n + (i === 0 ? 1 : 0) }, (_, k) => { const t = (i === 0 ? k : k + 1) / n; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] }) })
+const round = p => p.map(([x, y]) => [+x.toFixed(1), +y.toFixed(1), .5])
+/** A clean line through these corners, with points close enough together to be erased bit by bit. */
+export const polyPoints = (...c) => round(L(...c))
+polyPoints.arrow = (a, b) => shapePoints('arrow', a, b)
 export function shapePoints(kind, [x0, y0], [x1, y1]) {
-  const L = (...c) => c.slice(1).flatMap((b, i) => { const a = c[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8)); return Array.from({ length: n + (i === 0 ? 1 : 0) }, (_, k) => { const t = (i === 0 ? k : k + 1) / n; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] }) })
   let p
   if (kind === 'rect') p = L([x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0])
   else if (kind === 'triangle') p = L([(x0 + x1) / 2, y0], [x1, y1], [x0, y1], [(x0 + x1) / 2, y0])
   else if (kind === 'ellipse') p = Array.from({ length: 65 }, (_, i) => { const a = i / 64 * Math.PI * 2; return [(x0 + x1) / 2 + Math.cos(a) * (x1 - x0) / 2, (y0 + y1) / 2 + Math.sin(a) * (y1 - y0) / 2] })
   else if (kind === 'arrow') { const a = Math.atan2(y1 - y0, x1 - x0), h = Math.min(26, Math.hypot(x1 - x0, y1 - y0) * .4), w = q => [x1 - Math.cos(a + q) * h, y1 - Math.sin(a + q) * h]; p = L([x0, y0], [x1, y1], w(.5), [x1, y1], w(-.5)) }
   else p = L([x0, y0], [x1, y1])
-  return p.map(([x, y]) => [+x.toFixed(1), +y.toFixed(1), .5])
+  return round(p)
 }
 /* an even line with round joints: every segment is a box, every corner a dot */
 function shapePath({ pts, size }) {

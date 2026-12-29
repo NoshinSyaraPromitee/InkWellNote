@@ -21,7 +21,7 @@ class Check extends WidgetType {
   eq(o) { return o.on === this.on && o.pos === this.pos }
   toDOM(view) {
     const b = document.createElement('input')
-    b.type = 'checkbox'; b.checked = this.on; b.className = 'cm-check'
+    b.type = 'checkbox'; b.setAttribute('aria-label', 'Task done'); b.checked = this.on; b.className = 'cm-check'
     b.addEventListener('mousedown', e => e.preventDefault())
     b.addEventListener('click', e => {
       e.preventDefault()
