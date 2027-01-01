@@ -90,7 +90,7 @@ export function lineCanvas(strokes) {
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, H)
   x.translate(pad * 2, up); x.scale(scale, scale); x.translate(-x0, -y0)
   x.fillStyle = '#222'
-  for (const s of flat) x.fill(new Path2D(strokePath({ ...s, size: pen / scale })))
+  for (const s of flat) x.fill(new Path2D(strokePath({ ...s, kind: undefined, size: pen / scale })))
   return c
 }
 

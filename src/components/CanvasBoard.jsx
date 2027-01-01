@@ -1,36 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { StickyNote, Network, Spline, ImagePlus, Link2, ZoomIn, ZoomOut, Maximize, Trash2, GitBranchPlus } from 'lucide-react'
+import { StickyNote, Network, Spline, ImagePlus, Link2, Trash2, GitBranchPlus } from 'lucide-react'
 import { uid, addFile } from '../lib/db'
 import { tap } from '../lib/tap'
 import { safeUrl } from '../lib/safe'
 import { InkLayer, InkToolbar, useInkTools, useStrokeHistory, penState } from './Ink'
 import { useFileUrls } from './Media'
+import { useInfinite, fingerPans } from './useInfinite'
+import CanvasTop, { ZoomBar } from './CanvasTop'
 import { useWriting } from './useWriting'
 import { strokesBBox } from '../lib/ink'
 
 const NOTE_COLORS = ['#fff7c2', '#ffd9c2', '#d8f0c8', '#cfe3ff', '#efd6ff']
 
-export default function CanvasBoard({ note, update }) {
+export default function CanvasBoard({ note, update, head, close }) {
   const board = note.board
   const setBoard = fn => update(n => ({ board: typeof fn === 'function' ? fn(n.board) : { ...n.board, ...fn } }))
   const t = useInkTools('select')
   const h = useStrokeHistory(board.strokes, s => setBoard(b => ({ ...b, strokes: s })))
-  const wrap = useRef(null), imgInput = useRef(null)
-  const [view, setView] = useState(board.view || { x: 0, y: 0, z: 1 })
+  const bar = useRef(null), imgInput = useRef(null)
   const [sel, setSel] = useState(null)
   const [connectFrom, setConnectFrom] = useState(null)
   const [mode, setMode] = useState(null) // 'connect'
-  const pointers = useRef(new Map()), gesture = useRef(null)
   const fileUrls = useFileUrls(note.id)
-  const viewRef = useRef(view); viewRef.current = view
-
-  useEffect(() => { if (view === board.view) return; const id = setTimeout(() => setBoard({ view }), 400); return () => clearTimeout(id) }, [view]) // eslint-disable-line
-
-  const toWorld = (cx, cy) => {
-    const r = wrap.current.getBoundingClientRect(), v = viewRef.current
-    return [(cx - r.left - v.x) / v.z, (cy - r.top - v.y) / v.z]
-  }
-  const center = () => { const r = wrap.current.getBoundingClientRect(); return toWorld(r.left + r.width / 2, r.top + r.height / 2) }
+  const cv = useInfinite({ start: board.view || { x: 0, y: 0, z: 1 }, onSettle: view => setBoard({ view }), panWith: e => !e.target.closest('.bitem') && (t.tool === 'select' || fingerPans(e)) }), { wrap, toWorld, center } = cv
   const addItem = (it) => { const item = { id: uid(), w: 220, h: 140, ...it }; setBoard(b => ({ ...b, items: [...b.items, item] })); setSel(item.id); return item }
   const addLink = (raw, title, x, y) => {
     const url = safeUrl(raw)
@@ -40,49 +32,11 @@ export default function CanvasBoard({ note, update }) {
   const editItem = (id, patch) => setBoard(b => ({ ...b, items: b.items.map(i => i.id === id ? { ...i, ...patch } : i) }))
   const removeItem = id => setBoard(b => ({ ...b, items: b.items.filter(i => i.id !== id), edges: b.edges.filter(e => e.from !== id && e.to !== id) }))
 
-  const zoomAt = (cx, cy, factor) => setView(v => {
-    const r = wrap.current.getBoundingClientRect()
-    const z = Math.min(4, Math.max(0.15, v.z * factor))
-    const px = cx - r.left, py = cy - r.top
-    return { z, x: px - (px - v.x) * (z / v.z), y: py - (py - v.y) * (z / v.z) }
-  })
-
-  // ---- background pan / pinch ----
-  const onDown = e => {
-    if (e.target.closest('.bitem')) return
-    pointers.current.set(e.pointerId, [e.clientX, e.clientY])
-    wrap.current.setPointerCapture(e.pointerId)
-    if (pointers.current.size === 1) { gesture.current = { type: 'pan', start: [e.clientX, e.clientY], v: viewRef.current }; setSel(null) }
-    if (pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()]
-      gesture.current = { type: 'pinch', d: Math.hypot(a[0] - b[0], a[1] - b[1]), v: viewRef.current, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }
-    }
-  }
-  const onMove = e => {
-    if (!pointers.current.has(e.pointerId)) return
-    pointers.current.set(e.pointerId, [e.clientX, e.clientY])
-    const g = gesture.current; if (!g) return
-    if (g.type === 'pan') setView({ ...g.v, x: g.v.x + e.clientX - g.start[0], y: g.v.y + e.clientY - g.start[1] })
-    if (g.type === 'pinch' && pointers.current.size === 2) {
-      const [a, b] = [...pointers.current.values()]
-      const d = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-      const r = wrap.current.getBoundingClientRect()
-      const z = Math.min(4, Math.max(0.15, g.v.z * d / g.d))
-      const px = g.mid[0] - r.left, py = g.mid[1] - r.top
-      setView({ z, x: px - (px - g.v.x) * (z / g.v.z) + (mid[0] - g.mid[0]), y: py - (py - g.v.y) * (z / g.v.z) + (mid[1] - g.mid[1]) })
-    }
-  }
-  const onUp = e => { pointers.current.delete(e.pointerId); if (pointers.current.size === 0) gesture.current = null }
-  const onWheel = e => {
-    if (e.ctrlKey || e.metaKey || !e.deltaX) zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.1 : 0.9)
-    else setView(v => ({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY }))
-  }
-
   // ---- item drag / resize ----
   const startDrag = (e, it, resize) => {
     e.stopPropagation(); e.preventDefault()
     setSel(it.id)
-    const [sx, sy] = [e.clientX, e.clientY], z = viewRef.current.z
+    const [sx, sy] = [e.clientX, e.clientY], z = cv.view.current.z
     const move = ev => {
       const dx = (ev.clientX - sx) / z, dy = (ev.clientY - sy) / z
       editItem(it.id, resize ? { w: Math.max(80, it.w + dx), h: Math.max(40, it.h + dy) } : { x: it.x + dx, y: it.y + dy })
@@ -136,30 +90,28 @@ export default function CanvasBoard({ note, update }) {
   const items = board.items
   const byId = Object.fromEntries(items.map(i => [i.id, i]))
   const drawing = ['pen', 'write', 'highlighter', 'shape', 'eraser'].includes(t.tool)
-  const gT = `translate(${view.x} ${view.y}) scale(${view.z})`
+  const fit = () => {
+    const b = strokesBBox(board.strokes) || { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }
+    for (const i of items) { b.x0 = Math.min(b.x0, i.x); b.y0 = Math.min(b.y0, i.y); b.x1 = Math.max(b.x1, i.x + i.w); b.y1 = Math.max(b.y1, i.y + i.h) }
+    if (b.x1 > b.x0) cv.fit(b, bar.current.offsetHeight)
+  }
 
   return (
-    <div className="board-wrap">
-      <InkToolbar {...t} withSelect withMagic setTool={x => { t.setTool(x); setMode(null) }} onUndo={h.undo} onRedo={h.redo}>
+    <div className="cv-wrap">
+      <CanvasTop head={head} close={close} barRef={bar}><InkToolbar {...t} tools={['select', 'pen', 'write', 'shape', 'eraser']} onTool={() => setMode(null)} onUndo={h.undo} onRedo={h.redo}>
         <span className="sep" />
         <button title="Sticky note" onClick={() => { const [x, y] = center(); addItem({ type: 'text', text: '', x: x - 110, y: y - 70, color: NOTE_COLORS[items.length % 5] }) }}><StickyNote size={18} /></button>
         <button title="Mind-map node" onClick={() => { const [x, y] = center(); addItem({ type: 'node', text: 'Idea', x: x - 80, y: y - 25, w: 160, h: 50 }) }}><Network size={18} /></button>
         <button title="Connect two items" className={mode === 'connect' ? 'on' : ''} onClick={() => { setMode(m => m === 'connect' ? null : 'connect'); t.setTool('select'); setConnectFrom(null) }}><Spline size={18} /></button>
         <button title="Image" onClick={() => imgInput.current.click()}><ImagePlus size={18} /></button>
         <button title="Web clip / link" onClick={() => { const url = prompt('Paste a link to clip'); if (url) { const [x, y] = center(); addLink(url, url, x, y) } }}><Link2 size={18} /></button>
-        <span className="sep" />
-        <button title="Zoom in" onClick={() => zoomAt(innerWidth / 2, innerHeight / 2, 1.2)}><ZoomIn size={18} /></button>
-        <button title="Zoom out" onClick={() => zoomAt(innerWidth / 2, innerHeight / 2, 1 / 1.2)}><ZoomOut size={18} /></button>
-        <button title="Reset the view" onClick={() => setView({ x: 0, y: 0, z: 1 })}><Maximize size={18} /></button>
-        <span className="zoom">{Math.round(view.z * 100)}%</span>
         {sel && <button title="Delete selected" onClick={() => { removeItem(sel); setSel(null) }}><Trash2 size={18} /></button>}
-      </InkToolbar>
+      </InkToolbar></CanvasTop>
       <input ref={imgInput} type="file" accept="image/*" hidden onChange={e => { ingest({ files: e.target.files, getData: () => '' }); e.target.value = '' }} />
       {mode === 'connect' && <div className="hint floating">{connectFrom ? 'Now tap the second item' : 'Tap the first item to connect'}</div>}
-      <div ref={wrap} className="board" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-        onWheel={onWheel} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); ingest(e.dataTransfer, e.clientX, e.clientY) }}
-        style={{ backgroundPosition: `${view.x}px ${view.y}px`, backgroundSize: `${40 * view.z}px ${40 * view.z}px` }}>
-        <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.z})` }}>
+      <div ref={wrap} className="cv cv-dots" onPointerDown={e => { if (!e.target.closest('.bitem')) setSel(null) }}
+        onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); ingest(e.dataTransfer, e.clientX, e.clientY) }}>
+        <div className="world" data-world="">
           <svg className="edges" width="1" height="1">
             {board.edges.map(e => {
               const a = byId[e.from], b = byId[e.to]; if (!a || !b) return null
@@ -190,10 +142,11 @@ export default function CanvasBoard({ note, update }) {
             </div>)
           })}
         </div>
-        <InkLayer strokes={board.strokes} commit={s => { const add = t.tool === 'write' && s.length > board.strokes.length; h.commit(s); if (add) queue(s[s.length - 1]) }} tool={t.tool === 'write' ? 'pen' : t.tool} color={t.color} size={t.size} eraser={t.eraser} shape={t.shape}
-          className="board-ink" toPoint={e => toWorld(e.clientX, e.clientY)} gTransform={gT} width="100%" height="100%"
+        <InkLayer strokes={board.strokes} commit={s => { const add = t.tool === 'write' && s.length > board.strokes.length; h.commit(s); if (add) queue(s[s.length - 1]) }} tool={t.tool === 'write' ? 'pen' : t.tool} kind={t.tool === 'write' ? 'pen' : t.kind} color={t.color} size={t.size} eraser={t.eraser} shape={t.shape}
+          className="board-ink" toPoint={e => toWorld(e.clientX, e.clientY)} width="100%" height="100%"
           style={{ pointerEvents: drawing ? 'auto' : 'none', touchAction: 'none' }} enabled={drawing} />
       </div>
+      <ZoomBar {...cv} home={() => cv.set({ x: 0, y: bar.current.offsetHeight, z: 1 })} fit={fit} />
       {status && <div className={'hint floating' + (status.bad ? ' bad' : '')}>{status.text}</div>}
       {drawing && penState.seen && <div className="hint floating bottom">Pen draws - fingers pan</div>}
     </div>)

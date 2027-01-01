@@ -9,7 +9,7 @@ import Modal from './Modal'
 const RUB = { kinds: { pen: true }, whole: true, size: 28 }
 const lastWay = () => { try { return localStorage.getItem('inkwell-quick') } catch { return null } }
 
-export default function QuickCapture({ onSave, onClose, initialChecklist, dark }) {
+export default function QuickCapture({ onSave, onClose, initialChecklist }) {
   const [text, setText] = useState(initialChecklist ? '- [ ] ' : '')
   const [way, setW] = useState(() => initialChecklist ? 'type' : lastWay() || (penState.seen ? 'write' : 'type'))
   const setWay = w => { setW(w); try { localStorage.setItem('inkwell-quick', w) } catch { /* private mode */ } }
@@ -49,7 +49,7 @@ export default function QuickCapture({ onSave, onClose, initialChecklist, dark }
               }
             }} />
           : <div ref={box} className="quick-pad lines-bg" style={pad && { aspectRatio: `${pad.w} / ${pad.h}` }}>
-            {pad && <InkLayer strokes={strokes} commit={commit} tool={tool} color={dark ? '#f3efe6' : '#1d1a16'} size={4} width={pad.w} height={pad.h} enabled={!busy} eraser={RUB} />}
+            {pad && <InkLayer strokes={strokes} commit={commit} tool={tool} color="#1d1a16" size={4} width={pad.w} height={pad.h} enabled={!busy} eraser={RUB} />}
             {!strokes.length && <span>{quote()}</span>}
           </div>}
         {msg && <p className="quick-msg" role="status">{msg}</p>}

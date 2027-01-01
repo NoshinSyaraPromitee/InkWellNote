@@ -237,9 +237,9 @@ const theme = EditorView.theme({
   '.cm-cursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' }
 })
 
-const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, placeholder, onDropFiles, onPasteFiles, onDropLink }, ref) {
+const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, placeholder, onDropFiles, onPasteFiles, onDropLink, onCaret }, ref) {
   const host = useRef(null), view = useRef(null), cb = useRef({})
-  cb.current = { onChange, onDropFiles, onPasteFiles, onDropLink }
+  cb.current = { onChange, onDropFiles, onPasteFiles, onDropLink, onCaret }
 
   useEffect(() => {
     const v = new EditorView({
@@ -260,6 +260,7 @@ const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, plac
           ]),
           EditorView.updateListener.of(u => {
             if (u.docChanged) cb.current.onChange?.(u.state.doc.toString())
+            if ((u.docChanged || u.selectionSet) && u.view.hasFocus) u.view.requestMeasure({ read: v => v.coordsAtPos(v.state.selection.main.head), write: r => r && cb.current.onCaret?.(r) })
           }),
           EditorView.domEventHandlers({
             drop: (e, v) => {
@@ -310,7 +311,8 @@ const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, plac
       v.dispatch({ changes: { from, to, insert: ins }, selection: { anchor: from + ins.length } }); v.focus()
     },
     posAt: (node, offset) => view.current.posAtDOM(node, offset),
-    focus: () => view.current?.focus()
+    focus: () => view.current?.focus(),
+    measure: () => view.current?.requestMeasure()
   }), [])
 
   return <div className="live-editor" ref={host} />

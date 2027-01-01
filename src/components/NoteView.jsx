@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Star, StarOff, Share2, Trash2, Download, Globe, CalendarDays, ArchiveRestore } from 'lucide-react'
+import { ArrowLeft, Star, StarOff, Share2, Trash2, Download, Globe, CalendarDays, ArchiveRestore, SlidersHorizontal } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { getNote, saveNote, deleteNote, trashNote, restoreNote } from '../lib/db'
 import { backlinks } from '../lib/text'
 import { tap } from '../lib/tap'
@@ -40,7 +41,7 @@ function asMarkdown(n) {
 }
 
 export default function NoteView({ id, notes, notebooks, theme, close, openTitle, open }) {
-  const [note, setNote] = useState(() => getNote(id))
+  const [note, setNote] = useState(() => getNote(id)), [info, setInfo] = useState(false)
   const timer = useRef(), latest = useRef(note)
   useEffect(() => {
     const now = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; latest.current && saveNote(latest.current) } }
@@ -70,15 +71,13 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
   }
   const publish = () => download(note.title + '.html', new Blob([publishHtml(note.title, md, strokesToSvg(note.ink?.strokes || note.board?.strokes || []))], { type: 'text/html' }))
   const Editor = { doc: DocEditor, ink: DocEditor, canvas: CanvasBoard, kanban: Kanban, table: TableNote, pdf: PdfNote }[note.type] || DocEditor
-  const wide = ['canvas', 'kanban', 'table'].includes(note.type)
-  return (
-    <div className={'note-view' + (wide ? ' wide' : '')}>
-      <div className={'paper sheet t-' + note.type}>
-        {!wide && <PaperDecor theme={theme} />}
+  const wide = ['kanban', 'table'].includes(note.type), full = Editor === DocEditor || Editor === CanvasBoard
+  const head = <>
         <div className="note-head">
           <button className="icon" onClick={close} title="Back"><ArrowLeft /></button>
           <input className="title" aria-label="Note title" value={note.title} maxLength={300} onChange={e => update({ title: e.target.value })} />
           <div className="note-actions">
+            {full && <button className={'icon' + (info ? ' on' : '')} aria-expanded={info} onClick={() => setInfo(!info)} title="Folder, date and tags"><SlidersHorizontal size={18} /></button>}
             <button className="icon" onClick={() => update({ pinned: note.pinned ? 0 : 1 })} title="Pin / star">{note.pinned ? <StarOff size={18} /> : <Star size={18} />}</button>
             <button className="icon" onClick={share} title="Share"><Share2 size={18} /></button>
             <button className="icon" onClick={() => download(note.title + '.md', new Blob([`# ${note.title}\n\n${md}`], { type: 'text/markdown' }))} title="Export Markdown"><Download size={18} /></button>
@@ -93,6 +92,7 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
         </div>
         {!!note.trashed && <div className="trash-banner">This note is in the trash.
           <button className="btn" onClick={async () => { await restoreNote(note.id); update({ trashed: 0 }) }}><ArchiveRestore size={16} /> Restore</button></div>}
+        {(info || !full) && <>
         <div className="note-meta">
           <select aria-label="Folder" value={note.notebookId || ''} onChange={e => update({ notebookId: e.target.value || null })}>
             <option value="">No folder</option>
@@ -101,6 +101,17 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
           <label className="date"><CalendarDays size={14} /><input type="date" aria-label="Date" value={note.date || ''} onChange={e => update({ date: e.target.value || null })} /></label>
           <TagEditor tags={note.tags || []} onChange={tags => update({ tags })} />
         </div>
+        {full && bl.length > 0 && <div className="backlinks">
+          <b>Linked from</b>{bl.map(b => <a key={b.id} {...tap(() => open(b.id))}>{b.title}</a>)}
+        </div>}
+        </>}
+      </>
+  if (full) return createPortal(<div className="cv-note"><Editor note={note} update={update} openTitle={openTitle} head={head} close={close} /></div>, document.querySelector('.app') || document.body)
+  return (
+    <div className={'note-view' + (wide ? ' wide' : '')}>
+      <div className={'paper sheet t-' + note.type}>
+        {!wide && <PaperDecor theme={theme} />}
+        {head}
         <Editor note={note} update={update} openTitle={openTitle} />
         {bl.length > 0 && <div className="backlinks">
           <b>Linked from</b>{bl.map(b => <a key={b.id} {...tap(() => open(b.id))}>{b.title}</a>)}

@@ -1,5 +1,49 @@
 import { getStroke } from 'perfect-freehand'
 
+/* ---------- pens: [name, usual size, how the line behaves]. A stroke remembers its pen in `kind`. ---------- */
+export const PENS = {
+  pen: ['Ink pen', 4, { thinning: .6, smoothing: .5, streamline: .45 }],
+  ball: ['Ballpoint', 3, { thinning: .12, smoothing: .5, streamline: .4 }],
+  pencil: ['Pencil', 5, { thinning: .35, smoothing: .4, streamline: .35 }],
+  marker: ['Marker', 14, { thinning: 0, smoothing: .6, streamline: .5 }],
+  brush: ['Brush', 18, { thinning: .92, smoothing: .7, streamline: .55, taper: 3 }],
+  nib: ['Calligraphy', 12, {}],
+  crayon: ['Crayon', 12, { thinning: .15, smoothing: .3, streamline: .35 }],
+  highlighter: ['Highlighter', 20, { thinning: 0, smoothing: .5, streamline: .45 }]
+}
+const GRAIN = { pencil: [56, 330, .7, 1.9, .42], crayon: [88, 1500, 1, 4.2, .34] }                  // tile, grains, smallest, largest, colour between the grains
+const HEX = /^#[0-9a-f]{3,8}$/i
+export const inkAlpha = s => (s.tool === 'highlighter' ? .35 : s.kind === 'marker' ? .86 : 1)
+/** The everyday black turns light on a dark canvas, so it can always be read. Files that leave the app keep the real colour. */
+export const penColor = c => (c === '#1d1a16' || c === '#f3efe6' ? 'var(--pen,#1d1a16)' : c)
+const grainy = s => GRAIN[s.kind] && HEX.test(s.color)
+export const inkFill = (s, file) => (grainy(s) ? `url(#ink-${s.kind}-${s.color.slice(1)})` : file ? s.color : penColor(s.color))
+/* Pencil and crayon are filled with small grains, drawn as vectors so they stay sharp at any zoom. */
+const tiles = {}
+function tile(kind) {
+  if (tiles[kind]) return tiles[kind]
+  const [w, n, lo, hi] = GRAIN[kind]; let seed = 7, d = ''
+  const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, f = v => v.toFixed(1)
+  for (let i = 0; i < n; i++) { const x = r() * w, y = r() * w, a = lo + r() * (hi - lo), b = lo + r() * (hi - lo) * .6; for (const X of x + a > w ? [x, x - w] : [x]) for (const Y of y + b > w ? [y, y - w] : [y]) d += `M${f(X)} ${f(Y)}l${f(a)} ${f(b * .3)}l${f(-a * .3)} ${f(b * .7)}l${f(-a * .6)} ${f(-b * .2)}z` }
+  return (tiles[kind] = d)
+}
+export function inkDefs(strokes, file) {
+  const seen = new Map(); for (const s of strokes) if (grainy(s)) seen.set(inkFill(s), s)
+  return [...seen.values()].map(({ kind, color }) => { const [w, , , , base] = GRAIN[kind], c = file ? color : penColor(color); return `<pattern id="ink-${kind}-${color.slice(1)}" width="${w}" height="${w}" patternUnits="userSpaceOnUse"><rect width="${w}" height="${w}" style="fill:${c}" opacity="${base}"/><path d="${tile(kind)}" style="fill:${c}" opacity=".8"/></pattern>` }).join('')
+}
+/* A flat nib held at an angle: broad one way, thin the other. */
+function nibPath(s) {
+  const p = s.pts.reduce((o, q) => { const l = o.at(-1); o.push(l ? [l[0] + (q[0] - l[0]) * .5, l[1] + (q[1] - l[1]) * .5] : [q[0], q[1]]); return o }, []); p.push(s.pts.at(-1))
+  const nx = Math.cos(-.7) * s.size / 2, ny = Math.sin(-.7) * s.size / 2, f = v => v.toFixed(1); let d = shapePath({ pts: p, size: Math.max(1, s.size * .2) })
+  p.forEach(([x, y], i) => {
+    if (!i) return
+    const [a, b] = p[i - 1], q = [[a - nx, b - ny], [x - nx, y - ny], [x + nx, y + ny], [a + nx, b + ny]]
+    if ((x - a) * ny - (y - b) * nx < 0) q.reverse()                       // all pieces turn the same way, or overlaps would cut holes
+    d += 'M' + q.map(c => f(c[0]) + ' ' + f(c[1])).join('L') + 'Z'
+  })
+  return d
+}
+
 /* ---------- shapes: kept as strokes, so they can be coloured, moved, erased and exported like ink ---------- */
 const L = (...c) => c.slice(1).flatMap((b, i) => { const a = c[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 8)); return Array.from({ length: n + (i === 0 ? 1 : 0) }, (_, k) => { const t = (i === 0 ? k : k + 1) / n; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] }) })
 const round = p => p.map(([x, y]) => [+x.toFixed(1), +y.toFixed(1), .5])
@@ -31,10 +75,9 @@ export const strokePathOnce = s => { let d = paths.get(s); if (d === undefined) 
 
 export function strokePath(s) {
   if (s.tool === 'shape') return shapePath(s)
-  const opts = {
-    size: s.size, thinning: s.tool === 'highlighter' ? 0 : 0.6, smoothing: 0.5, streamline: 0.45,
-    simulatePressure: !s.pressure, last: true
-  }
+  if (s.kind === 'nib') return nibPath(s)
+  const { taper = 0, ...line } = PENS[s.tool === 'highlighter' ? 'highlighter' : s.kind]?.[2] || PENS.pen[2], end = { taper: taper * s.size, cap: true }
+  const opts = { ...line, size: s.size, simulatePressure: !s.pressure, last: true, start: end, end }
   const pts = getStroke(s.pts, opts)
   if (!pts.length) return ''
   const d = pts.reduce((acc, [x0, y0], i, arr) => {

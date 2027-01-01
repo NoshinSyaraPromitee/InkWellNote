@@ -1,6 +1,7 @@
 /* Input hardening: everything that comes from outside (backups, shares, pasted links, files)
    is parsed and copied field-by-field so nothing unexpected reaches the app. */
 import DOMPurify from 'dompurify'
+import { PENS } from './ink'
 
 const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 export const safeParse = text => JSON.parse(text, (k, v) => (BAD_KEYS.has(k) ? undefined : v))
@@ -26,8 +27,9 @@ export function safeUrl(u) {
 const TYPES = ['doc', 'ink', 'canvas', 'kanban', 'table', 'pdf']
 const stroke = s => s && typeof s === 'object' ? {
   pts: arr(s.pts, 20000, p => Array.isArray(p) ? [num(p[0]), num(p[1]), num(p[2], .5)] : null),
-  color: color(s.color), size: Math.min(80, Math.max(1, num(s.size, 4))),
-  tool: oneOf(s.tool, ['pen', 'highlighter', 'shape'], 'pen'), pressure: bool(s.pressure)
+  color: color(s.color), size: Math.min(400, Math.max(1, num(s.size, 4))),
+  tool: oneOf(s.tool, ['pen', 'highlighter', 'shape'], 'pen'), pressure: bool(s.pressure),
+  ...(Object.hasOwn(PENS, s.kind) ? { kind: s.kind } : {})
 } : null
 const strokes = v => arr(v, 5000, stroke)
 
@@ -87,7 +89,7 @@ export function cleanNote(n) {
   if (type === 'ink' || (type === 'doc' && (n.ink || n.boxes))) {           // every page can carry ink and free text boxes
     out.ink = { strokes: strokes(n.ink?.strokes), paper: oneOf(n.ink?.paper, ['lines', 'grid', 'dots', 'plain'], type === 'ink' ? 'lines' : 'plain') }
     const w = num(n.ink?.w); if (w > 0) out.ink.w = Math.min(4000, Math.max(200, w))
-    out.boxes = arr(n.boxes, 1000, b => b && isId(b.id) ? { id: b.id, x: num(b.x), y: num(b.y), w: Math.max(40, num(b.w, 220)), size: Math.min(80, Math.max(10, num(b.size, 20))), color: color(b.color), text: str(b.text, 20000) } : null)
+    out.boxes = arr(n.boxes, 1000, b => b && isId(b.id) ? { id: b.id, x: num(b.x), y: num(b.y), w: Math.max(40, num(b.w, 220)), size: Math.min(120, Math.max(10, num(b.size, 20))), color: color(b.color), text: str(b.text, 20000) } : null)
     if (type === 'ink' && !out.ink.w && out.ink.strokes.length) {          // pages from before v2.8 kept their text under the drawing: put it there
       out.ink.w = 1000
       if (out.body.trim() && out.body.length <= 20000) {

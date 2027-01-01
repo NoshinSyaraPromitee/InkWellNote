@@ -1,6 +1,7 @@
 /* One box for the pen colour. A tap opens recent colours, a few basics and the custom picker. */
 import React, { useRef, useState } from 'react'
 import { Pipette } from 'lucide-react'
+import { penColor } from '../lib/ink'
 
 const BASIC = ['#1d1a16', '#6b7280', '#a5161b', '#e8590c', '#b8860b', '#2f7a3b', '#0f8b8d', '#2b4c9b', '#7b3fa0', '#d6457a']
 const KEY = 'inkwell-colors'
@@ -16,9 +17,9 @@ export default function ColorBox({ color, setColor }) {
     p.style.top = (b.bottom + 8 + p.offsetHeight > innerHeight ? Math.max(8, b.top - p.offsetHeight - 8) : b.bottom + 8) + 'px'
   }
   const pick = c => { setColor(c); keep(c); pop.current.hidePopover() }
-  const row = (name, list) => list.length > 0 && <><small>{name}</small><div className="cb-row">{list.map(c => <button key={c} type="button" className={c === color ? 'on' : ''} style={{ background: c }} onClick={() => pick(c)} aria-label={'Colour ' + c} />)}</div></>
+  const row = (name, list) => list.length > 0 && <><small>{name}</small><div className="cb-row">{list.map(c => <button key={c} type="button" className={c === color ? 'on' : ''} style={{ background: penColor(c) }} onClick={() => pick(c)} aria-label={'Colour ' + c} />)}</div></>
   return <>
-    <button ref={box} type="button" className="color-box" style={{ background: color }} onClick={() => pop.current.togglePopover()} title="Pen colour" aria-label={'Pen colour ' + color} />
+    <button ref={box} type="button" className="color-box" style={{ background: penColor(color) }} onClick={() => pop.current.togglePopover()} title="Pen colour" aria-label={'Pen colour ' + color} />
     <div ref={pop} popover="auto" className="color-pop" onToggle={toggle}>
       {row('Recent', recent)}{row('Basic', BASIC)}
       <label className="cb-custom"><Pipette size={17} /> Custom colour<input type="color" value={color} onChange={e => setColor(e.target.value)} /></label>

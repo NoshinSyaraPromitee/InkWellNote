@@ -264,7 +264,7 @@ function Main({ settings, setSettings, lockNow, entry }) {
       <BottomBar theme={theme} mode={settings.mode} view={view} setView={setView} filter={filter} setFilter={setFilter} notebooks={notebooks} tagCounts={tagCounts} counts={counts}
         open={menu} setOpen={setMenu} onNew={() => setPicker(true)} onQuick={() => setQuick({})} mini={view === 'note' && !!noteId} />
       {picker && <TemplatePicker onPick={pick} onClose={() => setPicker(false)} />}
-      {quick && <QuickCapture dark={settings.mode === 'dark'} initialChecklist={quick.checklist} onSave={quickSave} onClose={() => setQuick(null)} />}
+      {quick && <QuickCapture initialChecklist={quick.checklist} onSave={quickSave} onClose={() => setQuick(null)} />}
       <input ref={pdfInput} type="file" accept="application/pdf" hidden onChange={e => { e.target.files[0] && importPdf(e.target.files[0]); e.target.value = '' }} />
       <input ref={scanInput} type="file" accept="image/*" capture="environment" hidden onChange={e => { e.target.files[0] && importScan(e.target.files[0]); e.target.value = '' }} />
     </div>)

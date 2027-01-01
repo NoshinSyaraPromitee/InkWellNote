@@ -119,8 +119,6 @@ a{cursor:pointer;color:var(--link,var(--accent))}
 /* board */
 .note-view.wide{padding:14px}
 .t-canvas{display:flex;flex-direction:column;height:calc(100svh - 140px);padding:16px}
-.board-wrap{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
-.board{flex:1;position:relative;overflow:hidden;border-radius:12px;touch-action:none;background-color:var(--board-bg);background-image:radial-gradient(var(--line) 1.2px,transparent 1.3px);border:1px solid var(--line)}
 .world{position:absolute;left:0;top:0;transform-origin:0 0}
 .edges{position:absolute;overflow:visible}
 .edges path{fill:none;stroke:var(--accent);stroke-width:2.5;pointer-events:stroke}

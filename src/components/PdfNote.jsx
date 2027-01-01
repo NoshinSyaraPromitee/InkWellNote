@@ -31,7 +31,7 @@ function Page({ doc, num, strokes, commit, t }) {
   return (
     <div className="pdf-page" ref={box} style={{ aspectRatio: `${W} / ${h}` }}>
       <canvas ref={canvas} role="img" aria-label={'PDF page ' + num} />
-      <InkLayer strokes={strokes} commit={commit} tool={t.tool} color={t.color} size={t.size} eraser={t.eraser} shape={t.shape} width={W} height={h} className="pdf-ink" />
+      <InkLayer strokes={strokes} commit={commit} tool={t.tool} kind={t.kind} color={t.color} size={t.size} eraser={t.eraser} shape={t.shape} width={W} height={h} className="pdf-ink" />
       <span className="page-num">{num}</span>
     </div>)
 }
@@ -50,7 +50,7 @@ export default function PdfNote({ note, update }) {
   }, [note.pdf.fileId])
   return (
     <div className="pdf-note">
-      <InkToolbar {...t} withSelect onUndo={h.undo} onRedo={h.redo} />
+      <div className="tool-dock"><InkToolbar {...t} onUndo={h.undo} onRedo={h.redo} /></div>
       {err && <div className="hint">{err}</div>}
       {!doc && !err && <div className="hint">Opening PDF...</div>}
       <div className="pdf-pages">

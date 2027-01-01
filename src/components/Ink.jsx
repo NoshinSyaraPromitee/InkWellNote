@@ -1,6 +1,6 @@
-import React, { useRef, useState, useCallback } from 'react'
-import { Pen, Highlighter, Eraser, Undo2, Redo2, Trash2, MousePointer2, WandSparkles, Shapes, Sparkles, Slash, MoveUpRight, Square, Circle, Triangle } from 'lucide-react'
-import { strokePath, strokePathOnce, eraseInk, shapePoints, strokesBBox } from '../lib/ink'
+import React, { memo, useMemo, useRef, useState, useCallback } from 'react'
+import { Pen, PenLine, PenTool, Pencil, Baseline, Brush, Paintbrush, Highlighter, Eraser, Undo2, Redo2, Hand, Lasso, TextCursorInput, WandSparkles, Shapes, Sparkles, Slash, MoveUpRight, Square, Circle, Triangle } from 'lucide-react'
+import { PENS, inkAlpha, inkDefs, inkFill, penColor, strokePath, strokePathOnce, eraseInk, shapePoints, strokesBBox } from '../lib/ink'
 import { nearestShape } from '../lib/shapes'
 import ColorBox from './ColorBox'
 
@@ -18,51 +18,63 @@ export function useStrokeHistory(strokes, onChange) {
 
 const SHAPES = [['auto', Sparkles, 'Any shape'], ['line', Slash, 'Line'], ['arrow', MoveUpRight, 'Arrow'], ['rect', Square, 'Rectangle'], ['ellipse', Circle, 'Circle'], ['triangle', Triangle, 'Triangle']]
 const KINDS = [['pen', 'Pen'], ['highlighter', 'Highlighter'], ['shape', 'Shapes'], ['text', 'Text']]
-/* Second row under the toolbar: what the eraser takes, or which shape to draw. */
-export function ToolOptions({ tool, eraser, setEraser, shape, setShape, withText }) {
-  if (tool === 'shape') return <div className="tool-row">{SHAPES.map(([k, I, label]) => <button key={k} className={'chip' + (shape === k ? ' on' : '')} onClick={() => setShape(k)}><I size={16} /> {label}</button>)}{shape === 'auto' && <small>Draw it roughly: it becomes the nearest shape</small>}</div>
-  if (tool !== 'eraser') return null
-  const { kinds, whole, size } = eraser
-  return <div className="tool-row">
-    <b>Erase</b>
-    {KINDS.filter(k => withText || k[0] !== 'text').map(([k, label]) => <button key={k} className={'chip' + (kinds[k] ? ' on' : '')} aria-pressed={!!kinds[k]} onClick={() => setEraser({ kinds: { ...kinds, [k]: !kinds[k] } })}>{label}</button>)}
-    <span className="sep" />
-    <button className={'chip' + (whole ? ' on' : '')} onClick={() => setEraser({ whole: true })}>Whole stroke</button>
-    <button className={'chip' + (whole ? '' : ' on')} onClick={() => setEraser({ whole: false })}>Only where I rub</button>
-    <span className="sep" />
-    {[14, 28, 52].map((s, i) => <button key={s} className={'chip tip' + (size === s ? ' on' : '')} onClick={() => setEraser({ size: s })} title={['Small', 'Medium', 'Large'][i] + ' eraser'}><i style={{ width: 7 + i * 5, height: 7 + i * 5 }} /></button>)}
-  </div>
+const PEN_ICON = { pen: Pen, ball: PenLine, pencil: Pencil, marker: Baseline, brush: Brush, nib: PenTool, crayon: Paintbrush, highlighter: Highlighter }
+const TOOLS = { select: [Hand, 'Move around'], pen: [Pen, 'Pens'], write: [WandSparkles, 'Magic pen: your handwriting becomes text'], shape: [Shapes, 'Shapes'], eraser: [Eraser, 'Eraser'], lasso: [Lasso, 'Lasso: circle something to convert, move or delete it'], box: [TextCursorInput, 'Text anywhere'] }
+
+/* Size on a bar. The first half covers the fine sizes, where a small step matters most. */
+function SizeBar({ value, set, min = 1, max = 60, color, label = 'Size' }) {
+  const t = Math.round(Math.sqrt((value - min) / (max - min)) * 100), dot = Math.max(2, Math.min(34, value))
+  return <label className="size-bar" title={label}>
+    <span><i style={{ width: dot, height: dot, background: color && penColor(color) }} /></span>
+    <input type="range" min="0" max="100" value={t} aria-label={label} aria-valuetext={value + ' pixels'} onChange={e => set(Math.max(min, Math.round(min + (e.target.value / 100) ** 2 * (max - min))))} />
+    <output>{value}</output>
+  </label>
 }
 
-export function InkToolbar({ tool, setTool, color, setColor, size, setSize, onUndo, onRedo, onClear, children, withSelect, withMagic, ...rest }) {
-  return (<div className="tool-dock">
+/* Second row of the toolbar: only what belongs to the tool in hand. */
+export function ToolOptions({ tool, kind, setKind, color, setColor, size, setSize, eraser, setEraser, shape, setShape, withText }) {
+  const ink = (max, label) => <><span className="sep" /><ColorBox color={color} setColor={setColor} /><SizeBar value={size} set={setSize} max={max} color={color} label={label} /></>
+  if (tool === 'pen' || tool === 'highlighter') return <div className="tool-row">
+    {Object.entries(PENS).map(([k, [name]]) => { const I = PEN_ICON[k]; return <button key={k} className={'chip' + (kind === k ? ' on' : '')} aria-pressed={kind === k} onClick={() => setKind(k)}><I size={16} /> {name}</button> })}{ink(k60(kind), 'Pen size')}</div>
+  if (tool === 'write') return <div className="tool-row"><small>Write, then pause: it becomes typed text</small>{ink(20, 'Pen size')}</div>
+  if (tool === 'box') return <div className="tool-row"><small>Tap anywhere to type there</small>{ink(96, 'Text size')}</div>
+  if (tool === 'shape') return <div className="tool-row">{SHAPES.map(([k, I, label]) => <button key={k} className={'chip' + (shape === k ? ' on' : '')} aria-pressed={shape === k} onClick={() => setShape(k)}><I size={16} /> {label}</button>)}{ink(40, 'Line size')}</div>
+  if (tool !== 'eraser') return null
+  const { kinds, whole } = eraser
+  return <div className="tool-row">
+    {KINDS.filter(k => withText || k[0] !== 'text').map(([k, label]) => <button key={k} className={'chip' + (kinds[k] ? ' on' : '')} aria-pressed={!!kinds[k]} onClick={() => setEraser({ kinds: { ...kinds, [k]: !kinds[k] } })}>{label}</button>)}
+    <span className="sep" />
+    <button className={'chip' + (whole ? ' on' : '')} aria-pressed={whole} onClick={() => setEraser({ whole: true })}>Whole stroke</button>
+    <button className={'chip' + (whole ? '' : ' on')} aria-pressed={!whole} onClick={() => setEraser({ whole: false })}>Only where I rub</button>
+    <span className="sep" />
+    <SizeBar value={eraser.size} set={size => setEraser({ size })} min={6} max={160} label="Eraser size" />
+  </div>
+}
+const k60 = kind => (['marker', 'brush', 'crayon', 'highlighter'].includes(kind) ? 90 : 40)
+
+export function InkToolbar({ tools = ['select', 'pen', 'shape', 'eraser'], before, children, onUndo, onRedo, onTool, ...t }) {
+  const { tool, setTool, kind, setKind } = t
+  return (<>
     <div className="ink-toolbar">
-      {withSelect && <button className={tool === 'select' ? 'on' : ''} onClick={() => setTool('select')} title="Select / pan"><MousePointer2 size={18} /></button>}
-      <button className={tool === 'pen' ? 'on' : ''} onClick={() => setTool('pen')} title="Pen"><Pen size={18} /></button>
-      {withMagic && <button className={tool === 'write' ? 'on' : ''} onClick={() => setTool('write')} title="Magic pen: your handwriting becomes text"><WandSparkles size={18} /></button>}
-      <button className={tool === 'highlighter' ? 'on' : ''} onClick={() => setTool('highlighter')} title="Highlighter"><Highlighter size={18} /></button>
-      <button className={tool === 'shape' ? 'on' : ''} onClick={() => setTool('shape')} title="Shapes"><Shapes size={18} /></button>
-      <button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} title="Eraser"><Eraser size={18} /></button>
-      <span className="sep" />
-      <ColorBox color={color} setColor={setColor} />
-      <select value={size} onChange={e => setSize(+e.target.value)} title="Size">
-        {[2, 3, 4, 6, 9, 14, 20].map(s => <option key={s} value={s}>{s}px</option>)}
-      </select>
+      {before}
+      {tools.map(k => { const on = tool === k || (k === 'pen' && tool === 'highlighter'), [Base, title] = TOOLS[k], I = k === 'pen' ? PEN_ICON[kind] : Base
+        return <button key={k} className={on ? 'on' : ''} aria-pressed={on} title={title} onClick={() => { k === 'pen' ? setKind(kind) : setTool(k); onTool?.(k) }}><I size={18} /></button> })}
       <span className="sep" />
       <button onClick={onUndo} title="Undo"><Undo2 size={18} /></button>
       <button onClick={onRedo} title="Redo"><Redo2 size={18} /></button>
-      {onClear && <button onClick={onClear} title="Clear all"><Trash2 size={18} /></button>}
       {children}
     </div>
-    <ToolOptions tool={tool} {...rest} />
-  </div>)
+    <ToolOptions {...t} />
+  </>)
 }
+
+const Strokes = memo(({ list }) => list.map((s, i) => <path key={i} d={strokePathOnce(s)} style={{ fill: inkFill(s) }} opacity={inkAlpha(s)} />))
 
 /**
  * Drawing surface in logical coordinates (width x height). Pressure-aware, palm rejection.
  * transform(clientX, clientY) -> [x,y] can be overridden (used by infinite canvas).
  */
-export function InkLayer({ strokes, commit, tool, color, size, width, height, className, style, toPoint, gTransform, enabled = true, children, eraser, shape, onErase, onEraseEnd }) {
+export function InkLayer({ strokes, commit, tool, kind, color, size, width, height, className, style, toPoint, enabled = true, children, eraser, shape, onErase, onEraseEnd }) {
   const svgRef = useRef(null), liveRef = useRef(null), cur = useRef(null), erasing = useRef(null), ring = useRef(null), still = useRef(null)
   const [draft, setDraft] = useState(null)                                // what is left while rubbing; saved once, when the pen lifts
 
@@ -84,12 +96,13 @@ export function InkLayer({ strokes, commit, tool, color, size, width, height, cl
     const rub = tool === 'eraser' || e.button === 5 || (e.buttons & 32)
     if (rub) { erasing.current = { next: strokes, x: e.clientX, y: e.clientY }; onErase?.(null); rubTo(e); return }
     const [x, y] = pt(e)
-    cur.current = { pts: [[x, y, e.pressure || 0.5]], color, size: tool === 'highlighter' ? size * 4 : size, tool, pressure: e.pointerType === 'pen' }
+    cur.current = { pts: [[x, y, e.pressure || 0.5]], color, size, tool, pressure: e.pointerType === 'pen' }
+    if (tool === 'pen' && kind && kind !== 'pen') cur.current.kind = kind
     if (tool === 'shape' && shape !== 'auto') cur.current.from = [x, y]
     else if (tool === 'shape') cur.current.tool = 'pen'
     hold(e); draw()
   }
-  const snap = s => { const pts = nearestShape(s.pts); return pts && { pts, color: s.color, size: s.size, tool: 'shape' } }
+  const snap = s => { const pts = nearestShape(s.pts); return pts && { pts, color: s.color, size: s.size, tool: 'shape', ...(s.kind && { kind: s.kind }) } }
   const hold = e => {                                                     // pen held still at the end of a drawing: tidy it up right away
     const s = cur.current; if (!shape || !s || s.from || s.tool !== 'pen') return
     if (still.current && Math.hypot(e.clientX - still.current.x, e.clientY - still.current.y) < 5) return
@@ -131,22 +144,29 @@ export function InkLayer({ strokes, commit, tool, color, size, width, height, cl
     if (from && s.pts.length < 2) return                                  // a tap, not a shape
     commit([...strokes, tool === 'shape' && !from && !done && snap(s) || s])
   }
+  const drop = e => {                                                     // a second finger came down: that was a zoom, not a line
+    if (e.pointerType !== 'touch') return up()
+    clearTimeout(still.current?.timer); still.current = cur.current = erasing.current = null; setDraft(null); liveRef.current?.setAttribute('d', '')
+    if (tool === 'eraser') onEraseEnd?.(strokes)
+  }
+  const defs = useMemo(() => inkDefs([...strokes, { kind, color }]), [strokes, kind, color])
   const draw = () => {
     const s = cur.current
     if (!liveRef.current || !s) return
     liveRef.current.setAttribute('d', strokePath(s))
-    liveRef.current.setAttribute('fill', s.color)
-    liveRef.current.setAttribute('opacity', s.tool === 'highlighter' ? 0.35 : 1)
+    liveRef.current.style.fill = inkFill(s)
+    liveRef.current.setAttribute('opacity', inkAlpha(s))
   }
 
   return (
     <svg ref={svgRef} className={'ink-layer ' + (className || '')} width={width} height={height}
       viewBox={toPoint ? undefined : `0 0 ${width} ${height}`}
       style={{ touchAction: penState.seen || tool === 'select' ? 'pan-x pan-y pinch-zoom' : 'none', ...style }}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => ring.current && (ring.current.style.opacity = 0)}>
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={drop} onPointerLeave={() => ring.current && (ring.current.style.opacity = 0)}>
       {children}
-      <g transform={gTransform}>
-        {(draft || strokes).map((s, i) => <path key={i} d={strokePathOnce(s)} fill={s.color} opacity={s.tool === 'highlighter' ? 0.35 : 1} />)}
+      <defs dangerouslySetInnerHTML={{ __html: defs }} />
+      <g data-world="">
+        <Strokes list={draft || strokes} />
         <path ref={liveRef} />
         {tool === 'eraser' && <circle ref={ring} className="eraser-ring" />}
       </g>
@@ -154,14 +174,20 @@ export function InkLayer({ strokes, commit, tool, color, size, width, height, cl
 }
 
 const ERASER = { kinds: { pen: true, highlighter: true, shape: true, text: false }, whole: true, size: 28 }
+const KEY = 'inkwell-pens'
+/* Every pen keeps its own size and colour, so changing one never changes another. */
 export function useInkTools(initial = 'pen') {
   const [tool, setTool] = useState(initial)
-  const [color, setColor] = useState('#1d1a16')
-  const [size, setSize] = useState(4)
+  const [pens, setPens] = useState(() => { try { const p = JSON.parse(localStorage.getItem(KEY)); return p && typeof p === 'object' ? p : {} } catch { return {} } })
   const [eraser, setE] = useState(() => { try { return { ...ERASER, ...JSON.parse(localStorage.getItem('inkwell-eraser')) } } catch { return ERASER } })
   const setEraser = p => setE(e => { const n = { ...e, ...p }; try { localStorage.setItem('inkwell-eraser', JSON.stringify(n)) } catch { /* private mode */ } return n })
   const [shape, setShape] = useState('auto')
-  return { tool, setTool, color, setColor, size, setSize, eraser, setEraser, shape, setShape }
+  const keep = p => setPens(o => { const n = { ...o, ...p(o) }; try { localStorage.setItem(KEY, JSON.stringify(n)) } catch { /* private mode */ } return n })
+  const kind = Object.hasOwn(PENS, pens.kind) ? pens.kind : 'pen', setKind = k => { setTool(k === 'highlighter' ? k : 'pen'); keep(() => ({ kind: k })) }
+  const slot = tool === 'pen' || tool === 'highlighter' ? kind : tool, mine = pens[slot] || {}
+  const size = mine.size > 0 ? mine.size : PENS[slot]?.[1] || (slot === 'box' ? 20 : 4), color = /^#[0-9a-f]{6}$/i.test(mine.color) ? mine.color : slot === 'highlighter' ? '#ffc800' : '#1d1a16'
+  const set = p => keep(o => ({ [slot]: { ...o[slot], ...p } }))
+  return { tool, setTool, kind, setKind, color, setColor: color => set({ color }), size, setSize: size => set({ size }), eraser, setEraser, shape, setShape }
 }
 
 export function strokesToSvg(strokes) {
@@ -169,6 +195,6 @@ export function strokesToSvg(strokes) {
   strokes.forEach(s => s.pts.forEach(([x, y]) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }))
   if (x0 === Infinity) return null
   const p = 20
-  const paths = strokes.map(s => `<path d="${strokePath(s)}" fill="${s.color}" opacity="${s.tool === 'highlighter' ? 0.35 : 1}"/>`).join('')
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0 - p} ${y0 - p} ${x1 - x0 + 2 * p} ${y1 - y0 + 2 * p}" width="${x1 - x0 + 2 * p}" height="${y1 - y0 + 2 * p}">${paths}</svg>`
+  const paths = strokes.map(s => `<path d="${strokePath(s)}" fill="${inkFill(s, true)}" opacity="${inkAlpha(s)}"/>`).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0 - p} ${y0 - p} ${x1 - x0 + 2 * p} ${y1 - y0 + 2 * p}" width="${x1 - x0 + 2 * p}" height="${y1 - y0 + 2 * p}"><defs>${inkDefs(strokes, true)}</defs>${paths}</svg>`
 }

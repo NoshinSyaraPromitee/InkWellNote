@@ -1,27 +1,29 @@
-/* One page for everything. The typed text, handwriting, drawings and free text boxes all live on the same
-   sheet: "Type" edits the text, "Draw" puts the pen on top of it. The magic pen turns what you write into
-   typed text right where you wrote it; the lasso converts, moves or deletes anything already on the page. */
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+/* One endless page. The typed text, handwriting, drawings and free text boxes all live on the same canvas,
+   which fills the screen and goes on in every direction. "Type" edits the text, "Draw" puts the pen on top of it.
+   The magic pen turns what you write into typed text right where you wrote it. */
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Bold, Italic, Heading1, Heading2, List, ListChecks, Table, Code, Sigma, Link2, Image, Mic, Square, AudioLines, Video, Eye, Type, Camera,
-  Pen, Highlighter, Eraser, Undo2, Redo2, Lasso, WandSparkles, TextCursorInput, PenLine, Trash2, X, FileDown, GripVertical, Shapes } from 'lucide-react'
+  PenLine, Trash2, X, FileDown, GripVertical, Shapes } from 'lucide-react'
 import { renderMarkdown } from '../lib/markdown'
 import { addFile, getNote, patchNote, updateFileMeta, uid } from '../lib/db'
 import { safeUrl } from '../lib/safe'
 import { toggleMdTask } from '../lib/text'
 import { toLatex, ocrImage } from '../lib/ocr'
-import { strokesBBox } from '../lib/ink'
+import { penColor, strokesBBox } from '../lib/ink'
 import { loader } from '../lib/loader'
 import { useFileUrls, useRecorder, useDictation } from './Media'
 import { eraserTargets, touched, rubOut } from '../lib/textEraser'
-import { InkLayer, useInkTools, strokesToSvg, ToolOptions } from './Ink'
+import { InkLayer, InkToolbar, penState, useInkTools, strokesToSvg } from './Ink'
+import { useInfinite, fingerPans } from './useInfinite'
+import CanvasTop, { ZoomBar } from './CanvasTop'
 import { nearestShape } from '../lib/shapes'
 import { quote } from '../lib/quotes'
-import ColorBox from './ColorBox'
 import { useWriting } from './useWriting'
 import LiveEditor from './LiveEditor'
 
 export const nextPage = { draw: false }                                 // the "Ink page" shortcut opens a page with the pen ready
 const mdText = s => s.replace(/[[\]()<>`]/g, '')
+const INKS = ['pen', 'write', 'highlighter', 'shape', 'eraser']
 const PAPERS = [['plain', 'Plain'], ['lines', 'Lined'], ['grid', 'Grid'], ['dots', 'Dots']]
 
 function Preview({ body, fileUrls, onToggleTask, onWiki, className }) {
@@ -32,7 +34,8 @@ function Preview({ body, fileUrls, onToggleTask, onWiki, className }) {
     const a = e.target.closest('a[href]')
     if (a && !a.hasAttribute('download')) { e.preventDefault(); const url = safeUrl(a.getAttribute('href')); if (url) window.open(url, '_blank', 'noopener,noreferrer') }
   }
-  return <div className={'md ' + (className || '')} onClick={click} dangerouslySetInnerHTML={{ __html: renderMarkdown(body, fileUrls) }} />
+  const html = useMemo(() => renderMarkdown(body, fileUrls), [body, fileUrls])
+  return <div className={'md ' + (className || '')} onClick={click} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 /* A piece of text sitting anywhere on the page. */
@@ -42,11 +45,11 @@ function TextBox({ box, scale, editing, setEditing, change, remove, locked }) {
   useEffect(() => { if (editing) ta.current?.focus() }, [editing])
   const drag = (e, kind) => {
     e.preventDefault(); e.stopPropagation()
-    const x = e.clientX, y = e.clientY, move = ev => { const dx = (ev.clientX - x) / scale, dy = (ev.clientY - y) / scale; change(kind === 'w' ? { w: Math.max(60, box.w + dx) } : { x: Math.max(0, box.x + dx), y: Math.max(0, box.y + dy) }) }
+    const x = e.clientX, y = e.clientY, move = ev => { const dx = (ev.clientX - x) / scale.current.z, dy = (ev.clientY - y) / scale.current.z; change(kind === 'w' ? { w: Math.max(60, box.w + dx) } : { x: box.x + dx, y: box.y + dy }) }
     const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
     addEventListener('pointermove', move); addEventListener('pointerup', up)
   }
-  return <div data-box={box.id} className={'tbox' + (editing ? ' editing' : '')} style={{ left: box.x, top: box.y, width: box.w, fontSize: box.size, color: box.color }}>
+  return <div data-box={box.id} className={'tbox' + (editing ? ' editing' : '')} style={{ left: box.x, top: box.y, width: box.w, fontSize: box.size, color: box.color && penColor(box.color) }}>
     {editing && !locked && <span className="tb-bar"><button onPointerDown={e => drag(e, 'm')} title="Move"><GripVertical size={15} /></button><button onPointerDown={e => { e.preventDefault(); remove() }} title="Delete"><X size={15} /></button></span>}
     {editing && !locked ? <textarea ref={ta} value={box.text} rows={1} onChange={e => change({ text: e.target.value })} onBlur={() => { setEditing(null); if (!box.text.trim()) remove() }} />
       : <div className="md" onClick={() => !locked && setEditing(box.id)} dangerouslySetInnerHTML={{ __html: renderMarkdown(box.text) }} />}
@@ -54,23 +57,27 @@ function TextBox({ box, scale, editing, setEditing, change, remove, locked }) {
   </div>
 }
 
-export default function DocEditor({ note, update, openTitle }) {
-  const ed = useRef(null), sheet = useRef(null), inner = useRef(null), fileInput = useRef(null), camInput = useRef(null)
+export default function DocEditor({ note, update, openTitle, head, close }) {
+  const ed = useRef(null), bar = useRef(null), inner = useRef(null), fileInput = useRef(null), camInput = useRef(null)
   const [mode, setMode] = useState(() => { const d = nextPage.draw || (note.type === 'ink' && !note.body); nextPage.draw = false; return d ? 'draw' : 'type' })
-  const t = useInkTools(), { tool, setTool, color, setColor, size, setSize } = t
+  const t = useInkTools(), { tool, setTool, color, size } = t, draw = mode === 'draw'
   const fileUrls = useFileUrls(note.id)
   const strokes = note.ink?.strokes || [], boxes = note.boxes || [], paper = note.ink?.paper || (note.type === 'ink' ? 'lines' : 'plain')
 
-  /* ---------- page geometry: once there is ink, the page keeps its width and is scaled to fit other screens,
+  /* ---------- the view. Typed text is a column in the middle; once there is ink, the column keeps its width,
      so drawings always stay on the words they belong to ---------- */
-  const [avail, setAvail] = useState(0), [h, setH] = useState(0)
-  useLayoutEffect(() => {
-    const m = () => { setAvail(sheet.current.clientWidth); setH(inner.current.offsetHeight) }
-    m(); const ro = new ResizeObserver(m); ro.observe(sheet.current); ro.observe(inner.current); return () => ro.disconnect()
-  }, [])
-  const fixed = (strokes.length || boxes.length) && (note.ink?.w || (note.type === 'ink' ? 1000 : 0))
-  const W = fixed || avail || 800, k = avail ? Math.min(avail / W, 1.35) : 1
-  const bottom = Math.max(0, ...strokes.map(s => s.pts.reduce((m, p) => Math.max(m, p[1]), 0)), ...boxes.map(b => b.y + 60))
+  const [room, setRoom] = useState(innerWidth)
+  const fixed = (strokes.length || boxes.length) && (note.ink?.w || (note.type === 'ink' ? 1000 : 0)), W = fixed || Math.min(820, room - 24)
+  const cv = useInfinite({ start: { x: 0, y: 150, z: 1 }, gap: paper === 'dots' ? 30 : 40, onMove: () => ed.current?.measure(),
+    panWith: e => !e.target.closest('.picked,.tb-size') && (draw ? tool === 'select' || fingerPans(e) : e.pointerType !== 'mouse') }), { wrap, view, toWorld } = cv
+  const home = () => { const w = wrap.current.clientWidth, z = Math.min(1, (w - 16) / W); cv.set({ z, x: (w - W * z) / 2, y: bar.current.classList.contains('shut') ? 66 : Math.max(bar.current.offsetHeight, w > 900 ? 172 : 0) + 20 }); cv.moved.current = false }
+  useLayoutEffect(home, [W]) // eslint-disable-line
+  useEffect(() => { const f = () => { setRoom(innerWidth); if (!cv.moved.current) home() }; addEventListener('resize', f); return () => removeEventListener('resize', f) }) // eslint-disable-line
+  const fit = () => {
+    const b = bounds({ strokes, boxes })
+    if (note.body || b.x1 < b.x0) { b.x0 = Math.min(b.x0, 0); b.y0 = Math.min(b.y0, 0); b.x1 = Math.max(b.x1, W); b.y1 = Math.max(b.y1, note.body ? inner.current.firstChild.offsetHeight : 200) }
+    cv.fit(b, bar.current.offsetHeight)
+  }
 
   /* ---------- one history for ink and text boxes ---------- */
   const past = useRef([]), future = useRef([]), now = useRef({}); now.current = { strokes, boxes }
@@ -88,7 +95,7 @@ export default function DocEditor({ note, update, openTitle }) {
     if (!p) { rub.current = t.eraser.kinds.text ? { all: eraserTargets(inner.current, t.eraser.whole), hit: new Set() } : null; return }
     const g = rub.current; if (!g) return
     const n = g.hit.size; touched(g.all, p.clientX, p.clientY, t.eraser.size / 2).forEach(x => g.hit.add(x)); if (g.hit.size === n) return
-    const r = inner.current.getBoundingClientRect(); setWiped([...g.hit].flatMap(x => x.rects.map(q => ({ left: (q.left - r.left) / k, top: (q.top - r.top) / k, width: q.width / k, height: q.height / k }))))
+    const r = inner.current.getBoundingClientRect(); setWiped([...g.hit].flatMap(x => x.rects.map(q => ({ left: (q.left - r.left) / view.current.z, top: (q.top - r.top) / view.current.z, width: q.width / view.current.z, height: q.height / view.current.z }))))
   }
   const onEraseEnd = s => {
     const hit = [...(rub.current?.hit || [])]; rub.current = null; setWiped([])
@@ -101,19 +108,20 @@ export default function DocEditor({ note, update, openTitle }) {
     done(text, written, math) {
       const ink = written.filter(s => now.current.strokes.includes(s)); if (!ink.length) return    // erased or undone while it was being read
       const bb = strokesBBox(ink), rows = text.split('\n').length, sz = math ? 24 : Math.round(Math.min(44, Math.max(17, (bb.y1 - bb.y0) / rows * .72)))
-      const box = { id: uid(), x: Math.max(0, bb.x0 - 4), y: Math.max(0, bb.y0 - 6), w: Math.min(W - bb.x0, Math.max(130, (bb.x1 - bb.x0) * 1.25 + 24)), size: sz, color: ink[0].color, text: math ? `$$${toLatex(text)}$$` : text }
+      const box = { id: uid(), x: bb.x0 - 4, y: bb.y0 - 6, w: Math.max(130, (bb.x1 - bb.x0) * 1.25 + 24), size: sz, color: ink[0].color, text: math ? `$$${toLatex(text)}$$` : text }
       commit(now.current.strokes.filter(s => !ink.includes(s)), [...now.current.boxes, box]); setPicked(null)
     }
   })
 
   /* ---------- lasso ---------- */
   const [loop, setLoop] = useState(null), [picked, setPicked] = useState(null)
-  const point = e => { const r = inner.current.getBoundingClientRect(); return [(e.clientX - r.left) / k, (e.clientY - r.top) / k] }
+  const point = e => toWorld(e.clientX, e.clientY)
   const inside = (poly, x, y) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [a, b] = poly[i], [p, q] = poly[j]; if ((b > y) !== (q > y) && x < (p - a) * (y - b) / (q - b) + a) c = !c } return c }
   const bounds = p => { const bb = strokesBBox(p.strokes) || { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }; for (const b of p.boxes) { bb.x0 = Math.min(bb.x0, b.x); bb.y0 = Math.min(bb.y0, b.y); bb.x1 = Math.max(bb.x1, b.x + b.w); bb.y1 = Math.max(bb.y1, b.y + b.size * 1.6 * Math.max(1, b.text.split('\n').length)) } return bb }
   const lasso = {
-    onPointerDown(e) { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setPicked(null); setLoop([point(e)]) },
+    onPointerDown(e) { if (e.button || fingerPans(e)) return; if (e.pointerType === 'pen') penState.seen = true; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setPicked(null); setLoop([point(e)]) },
     onPointerMove(e) { if (loop) { const p = point(e); setLoop(l => l && [...l, p]) } },
+    onPointerCancel() { setLoop(null) },
     onPointerUp() {
       if (!loop) return
       const hit = loop.length > 5 && { strokes: strokes.filter(s => s.pts.filter(p => inside(loop, p[0], p[1])).length > s.pts.length * .6), boxes: boxes.filter(b => inside(loop, b.x + Math.min(b.w, 60) / 2, b.y + b.size * .7)) }
@@ -155,58 +163,52 @@ export default function DocEditor({ note, update, openTitle }) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = note.title + '.svg'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000)
   }
 
+  const modes = <span className="seg">{[['type', Type, 'Type'], ['draw', PenLine, 'Draw'], ['read', Eye, 'Read']].map(([m, I, label]) => <button key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => { setMode(m); setPicked(null); setEditing(null) }}><I size={17} /><b>{label}</b></button>)}</span>
   const typing = [
     [Heading1, () => line('# '), 'Heading'], [Heading2, () => line('## '), 'Subheading'], [Bold, () => insert('**', '**', 'bold'), 'Bold'], [Italic, () => insert('*', '*', 'italic'), 'Italic'],
     [List, () => line('- '), 'List'], [ListChecks, () => line('- [ ] '), 'Checklist'], [Table, () => block('| Column | Column |\n|---|---|\n|  |  |'), 'Table'],
     [Code, () => insert('`', '`', 'code'), 'Code'], [Sigma, () => insert('$', '$', 'x^2'), 'Math'], [Link2, () => insert('[[', ']]', 'Note title'), 'Link note'],
     [Image, () => fileInput.current.click(), 'Attach image/file/video'], [Camera, () => camInput.current.click(), 'Scan document (OCR)'], [Video, () => block('https://www.youtube.com/watch?v='), 'Embed video']]
-  const pens = [[Pen, 'pen', 'Pen'], [WandSparkles, 'write', 'Magic pen: your handwriting becomes text'], [Highlighter, 'highlighter', 'Highlighter'], [Shapes, 'shape', 'Shapes'], [Eraser, 'eraser', 'Eraser'], [Lasso, 'lasso', 'Lasso: circle something to convert, move or delete it'], [TextCursorInput, 'box', 'Text anywhere']]
-  const draw = mode === 'draw'
 
   return (
-    <div className="doc-editor">
-      <div className="tool-dock"><div className="toolbar">
-        <span className="seg">{[['type', Type, 'Type'], ['draw', PenLine, 'Draw'], ['read', Eye, 'Read']].map(([m, I, label]) => <button key={m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); setPicked(null); setEditing(null) }}><I size={17} /><b>{label}</b></button>)}</span>
-        <span className="sep" />
-        {draw ? <>
-          {pens.map(([I, id, title]) => <button key={id} className={tool === id ? 'on' : ''} onClick={() => { setTool(id); setPicked(null) }} title={title}><I size={18} /></button>)}
-          <span className="sep" />
-          <ColorBox color={color} setColor={setColor} />
-          <select value={size} onChange={e => setSize(+e.target.value)} title="Pen size">{[2, 3, 4, 6, 9, 14, 20].map(s => <option key={s} value={s}>{s}px</option>)}</select>
-          <span className="sep" />
-          <button onClick={() => travel(past, future)} title="Undo"><Undo2 size={18} /></button>
-          <button onClick={() => travel(future, past)} title="Redo"><Redo2 size={18} /></button>
+    <div className="cv-wrap doc-editor">
+      <CanvasTop head={head} close={close} barRef={bar}>
+        {draw ? <InkToolbar {...t} withText tools={['select', 'pen', 'write', 'shape', 'eraser', 'lasso', 'box']} before={<>{modes}<span className="sep" /></>} onTool={() => setPicked(null)} onUndo={() => travel(past, future)} onRedo={() => travel(future, past)}>
           <select value={paper} onChange={e => update(n => ({ ink: { strokes: [], ...n.ink, paper: e.target.value } }))} title="Paper">{PAPERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           {strokes.length > 0 && <button onClick={exportSvg} title="Save the drawing as an image (SVG)"><FileDown size={18} /></button>}
-        </> : <>
+        </InkToolbar> : <div className="toolbar">
+          {modes}
+          {mode === 'type' && <><span className="sep" />
           {typing.map(([I, fn, title]) => <button key={title} onClick={fn} title={title}><I size={18} /></button>)}
           {recorder.recording ? <button className="rec" onClick={recorder.stop}><Square size={16} /> {recorder.secs}s</button> : <button onClick={recorder.start} title="Record audio"><Mic size={18} /></button>}
-          {dict.supported && <button className={dict.on ? 'on' : ''} onClick={dict.on ? dict.stop : dict.start} title="Dictate"><AudioLines size={18} /></button>}
-        </>}
-      </div>
-      {draw && <ToolOptions {...t} withText />}</div>
+          {dict.supported && <button className={dict.on ? 'on' : ''} onClick={dict.on ? dict.stop : dict.start} title="Dictate"><AudioLines size={18} /></button>}</>}
+        </div>}
+      </CanvasTop>
       <input ref={fileInput} type="file" multiple hidden onChange={e => { onFiles([...e.target.files]); e.target.value = '' }} />
       <input ref={camInput} type="file" accept="image/*" capture="environment" hidden onChange={e => { e.target.files[0] && onScan(e.target.files[0]); e.target.value = '' }} />
 
-      <div className="page" ref={sheet} style={{ height: h * k || undefined }}>
-        <div ref={inner} className={`page-in ${paper}-bg${draw ? ' drawing' : ''}`} style={{ width: W, minHeight: Math.max(620 / k, bottom + 320), transform: k === 1 ? undefined : `scale(${k})` }}>
+      <div ref={wrap} className={'cv page cv-' + paper} onClick={e => { if (mode === 'type' && e.target === wrap.current) ed.current?.focus() }}>
+        <div ref={inner} data-world="" className={'world page-in' + (draw ? ' drawing' : '')} style={{ width: W }}>
           {mode !== 'read' ? <LiveEditor ref={ed} value={note.body || ''} files={fileUrls} placeholder={draw ? '' : quote()}
-            onChange={body => update({ body })} onDropFiles={onFiles} onPasteFiles={onFiles} onDropLink={(url, x) => insert(`[${mdText(x && x !== url ? x : url).slice(0, 200)}](${url})`)} />
+            onChange={body => update({ body })} onCaret={r => cv.reveal(r, bar.current.offsetHeight + 12)} onDropFiles={onFiles} onPasteFiles={onFiles} onDropLink={(url, x) => insert(`[${mdText(x && x !== url ? x : url).slice(0, 200)}](${url})`)} />
             : <Preview body={note.body} fileUrls={fileUrls} onWiki={openTitle} onToggleTask={i => update({ body: toggleMdTask(note.body, i) })} />}
-          {boxes.map(b => <TextBox key={b.id} box={b} scale={k} editing={editing === b.id} setEditing={setEditing} locked={mode === 'read'} change={p => changeBox(b.id, p)} remove={() => removeBox(b.id)} />)}
-          <InkLayer className="page-ink" strokes={strokes} commit={s => { const add = tool === 'write' && s.length > strokes.length; commit(s); if (add) queue(s[s.length - 1]) }} tool={tool === 'write' ? 'pen' : tool} color={color} size={size}
-            width={W} height={Math.max(h, 10)} toPoint={point} enabled={draw && ['pen', 'write', 'highlighter', 'shape', 'eraser'].includes(tool)} eraser={t.eraser} shape={t.shape} onErase={onErase} onEraseEnd={onEraseEnd} style={{ pointerEvents: draw && !['lasso', 'box'].includes(tool) ? 'auto' : 'none' }} />
+          {boxes.map(b => <TextBox key={b.id} box={b} scale={view} editing={editing === b.id} setEditing={setEditing} locked={mode === 'read'} change={p => changeBox(b.id, p)} remove={() => removeBox(b.id)} />)}
+        </div>
+        <InkLayer className="page-ink" strokes={strokes} commit={s => { const add = tool === 'write' && s.length > strokes.length; commit(s); if (add) queue(s[s.length - 1]) }} tool={tool === 'write' ? 'pen' : tool} kind={tool === 'write' ? 'pen' : t.kind} color={color} size={size}
+          width="100%" height="100%" toPoint={point} enabled={draw && INKS.includes(tool)} eraser={t.eraser} shape={t.shape} onErase={onErase} onEraseEnd={onEraseEnd} style={{ touchAction: 'none', pointerEvents: draw && INKS.includes(tool) ? 'auto' : 'none' }} />
+        {draw && tool === 'box' && <div className="page-catch" onClick={e => { const [x, y] = point(e), id = uid(); commit(undefined, [...now.current.boxes, { id, x, y: y - size * .7, w: Math.max(260, size * 9), size, color, text: '' }]); setEditing(id); setMode('type') }} />}
+        {draw && tool === 'lasso' && <svg className="page-catch" width="100%" height="100%" {...lasso}><g data-world="">{loop && <path className="loop" d={'M' + loop.map(p => p.join(' ')).join('L')} />}</g></svg>}
+        <div className="world" data-world="">
           {wiped.map((s, i) => <i key={i} className="wiped" style={s} />)}
-          {draw && tool === 'box' && <div className="page-catch" onClick={e => { const [x, y] = point(e), id = uid(); commit(undefined, [...now.current.boxes, { id, x, y: Math.max(0, y - 14), w: Math.min(260, W - x), size: 20, color, text: '' }]); setEditing(id); setMode('type') }} />}
-          {draw && tool === 'lasso' && <svg className="page-catch" width={W} height={h} {...lasso}>{loop && <path className="loop" d={'M' + loop.map(p => p.join(' ')).join('L')} />}</svg>}
           {picked && <div className="picked" style={{ left: bb.x0 - 10, top: bb.y0 - 10, width: bb.x1 - bb.x0 + 20, height: bb.y1 - bb.y0 + 20 }} onPointerDown={dragPicked}>
-            <span className="pick-bar" style={{ transform: `scale(${1 / k})` }}>
+            <span className="pick-bar" style={{ transform: `scale(${1 / cv.z})` }}>
               {picked.strokes.some(s => s.tool === 'pen') && <><button onClick={() => convert(picked.strokes.filter(s => s.tool === 'pen'))}><Type size={16} /> To text</button><button onClick={() => convert(picked.strokes.filter(s => s.tool === 'pen'), true)}><Sigma size={16} /> To math</button></>}
               {picked.strokes.some(s => s.tool !== 'shape') && <button onClick={() => { commit(strokes.map(s => { const pts = picked.strokes.includes(s) && s.tool !== 'shape' && nearestShape(s.pts); return pts ? { pts, color: s.color, size: s.size, tool: 'shape' } : s })); setPicked(null) }}><Shapes size={16} /> To shape</button>}
               <button title="Delete" onClick={() => { commit(strokes.filter(s => !picked.strokes.includes(s)), boxes.filter(b => !picked.boxes.includes(b))); setPicked(null) }}><Trash2 size={16} /></button>
             </span></div>}
-          {status && <div className={'write-status' + (status.bad ? ' bad' : '')} style={{ left: status.x, top: status.y, transform: `scale(${1 / k})` }}>{status.text}</div>}
+          {status && <div className={'write-status' + (status.bad ? ' bad' : '')} style={{ left: status.x, top: status.y, transform: `scale(${1 / cv.z})` }}>{status.text}</div>}
         </div>
       </div>
+      <ZoomBar {...cv} home={home} fit={fit} />
     </div>)
 }

@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { Plus, ZoomIn, ZoomOut } from 'lucide-react'
 import { GALLERY, THEMES } from '../lib/themes'
-import { strokePath } from '../lib/ink'
+import { inkAlpha, strokePath } from '../lib/ink'
 import { preview } from './Shell'
 import { createEngine, disposeWorld } from '../world/engine'
 import { buildHall, PRINT } from '../world/hall'
@@ -38,7 +38,7 @@ function drawStrokes(x, strokes, bx, by, bw, bh) {
   for (const [px, py] of pts) { x0 = Math.min(x0, px); y0 = Math.min(y0, py); x1 = Math.max(x1, px); y1 = Math.max(y1, py) }
   const s = Math.min(bw / Math.max(1, x1 - x0), bh / Math.max(1, y1 - y0), 1)
   x.save(); x.translate(bx + (bw - (x1 - x0) * s) / 2, by); x.scale(s, s); x.translate(-x0, -y0)
-  for (const st of strokes) { x.globalAlpha = st.tool === 'highlighter' ? .35 : 1; x.fillStyle = st.color; x.fill(new Path2D(strokePath(st))) }
+  for (const st of strokes) { x.globalAlpha = inkAlpha(st); x.fillStyle = st.color; x.fill(new Path2D(strokePath(st))) }
   x.restore(); x.globalAlpha = 1
 }
 function printCanvas(n, P) {

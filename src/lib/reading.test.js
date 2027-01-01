@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { splitLines } from './handwriting'
 import { charTable, decode, makeWords } from './ctc'
 import { dueWords } from './text'
+import { cleanNote } from './safe'
 import { nearestShape } from './shapes'
 import { catchTree } from './walk'
 
@@ -57,4 +58,8 @@ describe('rough drawings become clean shapes', () => {
 
 it('a long swipe in the gallery stops at the tree, and the next one leaves it', () => {
   expect(catchTree(1.75, -4.5)).toBeCloseTo(0); expect(catchTree(0, -6)).toBe(-6); expect(catchTree(8, 14)).toBe(10.5); expect(catchTree(10.5, 25)).toBe(21); expect(catchTree(3, 5)).toBe(5)
+})
+it('a stroke keeps its pen when a backup is restored, and unknown pens are dropped', () => {
+  const s = kind => cleanNote({ id: 'abcd1234', type: 'ink', ink: { strokes: [{ pts: [[-900, -40, .5]], color: '#123456', size: 90, tool: 'pen', kind }] } }).ink.strokes[0]
+  expect(s('crayon')).toMatchObject({ kind: 'crayon', size: 90, pts: [[-900, -40, .5]] }); expect(s('toString').kind).toBe(undefined)
 })
