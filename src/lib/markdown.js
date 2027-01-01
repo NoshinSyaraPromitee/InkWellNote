@@ -56,6 +56,7 @@ const PURIFY = {
 
 /** fileUrls: { [fileId]: { url, type, name } } */
 export function renderMarkdown(src, fileUrls = {}) {
+  src = (src || '').replace(/\*\*(\s*)([^*\n]*?\S)(\s*)\*\*/g, '$1**$2**$3')      // spaces just inside the stars would leave them showing
   const stash = []
   const keep = html => { stash.push(html); return `@@K${stash.length - 1}@@` }
   let s = (src || '').replace(/@@K\d+@@/g, '')

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useVault, getFileBlob } from '../lib/db'
+import { problem } from '../lib/toast'
 
 /** { [id]: {url,type,name} } object URLs for a note's (decrypted) files */
 export function useFileUrls(noteId) {
@@ -47,7 +48,7 @@ export function useRecorder(onDone) {
       }
       mr.start(); setRec(mr); live.current = mr; recording.on = true; recording.stop = () => { if (mr.state !== 'inactive') mr.stop(); setRec(null); return finished }
       timer.current = setInterval(() => setSecs(s => s + 1), 1000)
-    } catch (e) { alert('Microphone unavailable: ' + e.message + '\n(Needs HTTPS or localhost.)') }
+    } catch (e) { problem('The microphone is not available: ' + e.message) }
   }
   const stop = () => { rec?.stop(); setRec(null) }
   return { recording: !!rec, secs, start, stop }
@@ -62,7 +63,7 @@ export function useDictation(onText) {
   const start = () => {
     if (!agreed && !confirm("Dictation uses your browser's speech service. Your voice may be sent to the browser's maker (for example Google) to be turned into text.\n\nStart dictation?")) return
     agreed = true
-    if (!SR) return alert('Speech recognition is not supported in this browser.')
+    if (!SR) return problem('Speech recognition is not supported in this browser.')
     const rec = new SR()
     rec.continuous = true; rec.interimResults = false; rec.lang = 'en-US'
     rec.onresult = e => {

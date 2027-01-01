@@ -1,12 +1,18 @@
 import React, { memo, useMemo, useRef, useState, useCallback } from 'react'
-import { Pen, PenLine, PenTool, Pencil, Baseline, Brush, Paintbrush, Highlighter, Eraser, Undo2, Redo2, Hand, Lasso, TextCursorInput, WandSparkles, Shapes, Sparkles, Slash, MoveUpRight, Square, Circle, Triangle } from 'lucide-react'
+import { Pointer, Pen, PenLine, PenTool, Pencil, Baseline, Brush, Paintbrush, Highlighter, Eraser, Undo2, Redo2, Hand, Lasso, TextCursorInput, WandSparkles, Shapes, Sparkles, Slash, MoveUpRight, Square, Circle, Triangle } from 'lucide-react'
 import { PENS, inkAlpha, inkDefs, inkFill, penColor, strokePath, strokePathOnce, eraseInk, shapePoints, strokesBBox } from '../lib/ink'
 import { nearestShape } from '../lib/shapes'
+import { scribble, scrub } from '../lib/scribble'
 import ColorBox from './ColorBox'
 
 
-/** Global: once a pen is seen, fingers stop drawing (palm rejection) */
-export const penState = { seen: false }
+/* Once a pen has been used on this device, fingers only move and zoom. The toolbar can change that. */
+const read = k => { try { return localStorage.getItem(k) } catch { return null } }, write = (k, v) => { try { localStorage.setItem(k, v) } catch { /* private mode */ } }
+export const penState = {
+  only: false, _seen: read('inkwell-pen') === '1', finger: read('inkwell-finger'),
+  get seen() { return this._seen }, set seen(v) { if (v && !this._seen) write('inkwell-pen', '1'); this._seen = v }
+}
+export const fingerDraws = () => (penState.finger ? penState.finger === 'on' : !(penState.seen || penState.only))
 
 export function useStrokeHistory(strokes, onChange) {
   const past = useRef([]), future = useRef([])
@@ -47,18 +53,20 @@ export function ToolOptions({ tool, kind, setKind, color, setColor, size, setSiz
     <button className={'chip' + (whole ? ' on' : '')} aria-pressed={whole} onClick={() => setEraser({ whole: true })}>Whole stroke</button>
     <button className={'chip' + (whole ? '' : ' on')} aria-pressed={!whole} onClick={() => setEraser({ whole: false })}>Only where I rub</button>
     <span className="sep" />
+    <button className={'chip' + (eraser.scribble === false ? '' : ' on')} aria-pressed={eraser.scribble !== false} title="With the ink pen or ballpoint, a quick zigzag over something rubs it out" onClick={() => setEraser({ scribble: eraser.scribble === false })}>Scribble erases</button>
     <SizeBar value={eraser.size} set={size => setEraser({ size })} min={6} max={160} label="Eraser size" />
   </div>
 }
 const k60 = kind => (['marker', 'brush', 'crayon', 'highlighter'].includes(kind) ? 90 : 40)
 
 export function InkToolbar({ tools = ['select', 'pen', 'shape', 'eraser'], before, children, onUndo, onRedo, onTool, ...t }) {
-  const { tool, setTool, kind, setKind } = t
+  const { tool, setTool, kind, setKind } = t, [, redraw] = useState(0), finger = fingerDraws()
   return (<>
     <div className="ink-toolbar">
       {before}
       {tools.map(k => { const on = tool === k || (k === 'pen' && tool === 'highlighter'), [Base, title] = TOOLS[k], I = k === 'pen' ? PEN_ICON[kind] : Base
         return <button key={k} className={on ? 'on' : ''} aria-pressed={on} title={title} onClick={() => { k === 'pen' ? setKind(kind) : setTool(k); onTool?.(k) }}><I size={18} /></button> })}
+      {navigator.maxTouchPoints > 0 && <button className="finger" aria-pressed={finger} title={finger ? 'Fingers draw. Tap so fingers only move the page' : 'Fingers move the page. Tap to draw with a finger'} onClick={() => { const on = !fingerDraws(); penState.finger = on ? 'on' : 'off'; write('inkwell-finger', penState.finger); redraw(n => n + 1) }}><Pointer size={18} />{!finger && <Slash size={22} />}</button>}
       <span className="sep" />
       <button onClick={onUndo} title="Undo"><Undo2 size={18} /></button>
       <button onClick={onRedo} title="Redo"><Redo2 size={18} /></button>
@@ -68,14 +76,14 @@ export function InkToolbar({ tools = ['select', 'pen', 'shape', 'eraser'], befor
   </>)
 }
 
-const Strokes = memo(({ list }) => list.map((s, i) => <path key={i} d={strokePathOnce(s)} style={{ fill: inkFill(s) }} opacity={inkAlpha(s)} />))
+const Strokes = memo(({ list }) => list.map((s, i) => <path key={i} d={strokePathOnce(s)} fill={s.color} style={{ fill: inkFill(s) }} opacity={inkAlpha(s)} />))
 
 /**
  * Drawing surface in logical coordinates (width x height). Pressure-aware, palm rejection.
  * transform(clientX, clientY) -> [x,y] can be overridden (used by infinite canvas).
  */
-export function InkLayer({ strokes, commit, tool, kind, color, size, width, height, className, style, toPoint, enabled = true, children, eraser, shape, onErase, onEraseEnd }) {
-  const svgRef = useRef(null), liveRef = useRef(null), cur = useRef(null), erasing = useRef(null), ring = useRef(null), still = useRef(null)
+export function InkLayer({ strokes, commit, tool, kind, color, size, width, height, className, style, toPoint, enabled = true, children, eraser, shape, onErase, onEraseEnd, onScribble }) {
+  const svgRef = useRef(null), liveRef = useRef(null), cur = useRef(null), erasing = useRef(null), ring = useRef(null), still = useRef(null), active = useRef(null)
   const [draft, setDraft] = useState(null)                                // what is left while rubbing; saved once, when the pen lifts
 
   const pt = e => {
@@ -86,12 +94,16 @@ export function InkLayer({ strokes, commit, tool, kind, color, size, width, heig
   const allowed = e => {
     if (!enabled || tool === 'select') return false
     if (e.pointerType === 'pen') { penState.seen = true; return true }
-    if (e.pointerType === 'touch' && penState.seen) return false
+    if (e.pointerType === 'touch' && !fingerDraws()) return false
     return e.button === 0 || e.pointerType === 'touch'
   }
   const down = e => {
     if (!allowed(e)) return
-    e.preventDefault(); e.stopPropagation()
+    if (active.current) {                                                 // one line at a time: a pen wins over a finger, and a second finger means zoom
+      if (active.current.type !== 'touch') return
+      drop(e, 'touch'); if (e.pointerType === 'touch') return
+    }
+    e.preventDefault(); e.stopPropagation(); active.current = { id: e.pointerId, type: e.pointerType }
     e.currentTarget.setPointerCapture(e.pointerId)
     const rub = tool === 'eraser' || e.button === 5 || (e.buttons & 32)
     if (rub) { erasing.current = { next: strokes, x: e.clientX, y: e.clientY }; onErase?.(null); rubTo(e); return }
@@ -121,7 +133,9 @@ export function InkLayer({ strokes, commit, tool, kind, color, size, width, heig
     if (next !== g.next) setDraft(next)
     erasing.current = { next, x: e.clientX, y: e.clientY }; showRing(e)
   }
+  const mine = e => active.current?.id === e.pointerId                      // a resting hand also sends moves and lifts: they are not part of the line
   const move = e => {
+    if (active.current && !mine(e)) return
     if (erasing.current) { rubTo(e); return }
     if (tool === 'eraser') showRing(e)
     if (!cur.current || cur.current.done) return
@@ -131,8 +145,9 @@ export function InkLayer({ strokes, commit, tool, kind, color, size, width, heig
     for (const ev of evs) { const [x, y] = pt(ev); cur.current.pts.push([+x.toFixed(1), +y.toFixed(1), +(ev.pressure || 0.5).toFixed(2)]) }
     hold(e); draw()
   }
-  const up = () => {
-    clearTimeout(still.current?.timer); still.current = null
+  const up = e => {
+    if (!mine(e)) return
+    active.current = null; clearTimeout(still.current?.timer); still.current = null
     if (erasing.current) {
       const { next } = erasing.current; erasing.current = null; setDraft(null)
       if (onEraseEnd) onEraseEnd(next); else if (next !== strokes) commit(next)
@@ -142,11 +157,16 @@ export function InkLayer({ strokes, commit, tool, kind, color, size, width, heig
     const { from, done, ...s } = cur.current; cur.current = null
     if (liveRef.current) liveRef.current.setAttribute('d', '')
     if (from && s.pts.length < 2) return                                  // a tap, not a shape
+    if (eraser && eraser.scribble !== false && s.tool === 'pen' && tool === 'pen' && (!s.kind || s.kind === 'ball')) {
+      const z = scribble(s.pts), left = z && scrub(strokes, z, eraser.whole)
+      if (z && (onScribble ? onScribble(z, left) : left !== strokes && (commit(left), true))) return
+    }
     commit([...strokes, tool === 'shape' && !from && !done && snap(s) || s])
   }
-  const drop = e => {                                                     // a second finger came down: that was a zoom, not a line
-    if (e.pointerType !== 'touch') return up()
-    clearTimeout(still.current?.timer); still.current = cur.current = erasing.current = null; setDraft(null); liveRef.current?.setAttribute('d', '')
+  const drop = (e, type = e.pointerType) => {                             // a second finger came down: that was a zoom, not a line
+    if (type !== 'touch') return up(e)
+    if (active.current?.type !== 'touch') return
+    active.current = null; clearTimeout(still.current?.timer); still.current = cur.current = erasing.current = null; setDraft(null); liveRef.current?.setAttribute('d', '')
     if (tool === 'eraser') onEraseEnd?.(strokes)
   }
   const defs = useMemo(() => inkDefs([...strokes, { kind, color }]), [strokes, kind, color])
@@ -161,8 +181,8 @@ export function InkLayer({ strokes, commit, tool, kind, color, size, width, heig
   return (
     <svg ref={svgRef} className={'ink-layer ' + (className || '')} width={width} height={height}
       viewBox={toPoint ? undefined : `0 0 ${width} ${height}`}
-      style={{ touchAction: penState.seen || tool === 'select' ? 'pan-x pan-y pinch-zoom' : 'none', ...style }}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={drop} onPointerLeave={() => ring.current && (ring.current.style.opacity = 0)}>
+      style={{ touchAction: !fingerDraws() || tool === 'select' ? 'pan-x pan-y pinch-zoom' : 'none', ...style }}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={e => mine(e) && drop(e)} onPointerLeave={() => ring.current && (ring.current.style.opacity = 0)}>
       {children}
       <defs dangerouslySetInnerHTML={{ __html: defs }} />
       <g data-world="">

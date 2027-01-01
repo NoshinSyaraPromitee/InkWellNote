@@ -66,6 +66,7 @@ const touches = (state, act, from, to) => {
   return false
 }
 
+const EMBED = /^!\[\[file:[\w]+(\|[^\]]*)?\]\]$/
 /* ---------- block widgets (tables, $$ math $$, attached files) need a StateField ---------- */
 function blockDecos(state, focused) {
   const act = activeLines(state, focused), files = state.field(filesField)
@@ -92,7 +93,7 @@ function blockDecos(state, focused) {
       }
       i = j; continue
     }
-    if (/^!\[\[file:[\w]+(\|[^\]]*)?\]\]$/.test(t) && !act.has(i)) {
+    if (EMBED.test(t)) {
       out.push(Decoration.replace({ widget: new Html(renderMarkdown(t, files), line.from, 'cm-embed'), block: true }).range(line.from, line.to))
     }
   }
@@ -129,8 +130,7 @@ function inlineDecos(view) {
         if (name === 'Blockquote') { for (let p = n.from; p <= n.to;) { const l = state.doc.lineAt(p); addLine(l.from, /^\s*>\s*["\u201c\u2018']/.test(l.text) ? 'cm-quote cm-hang' : 'cm-quote'); p = l.to + 1 } return }
         if (name === 'FencedCode') { for (let p = n.from; p <= n.to;) { const l = state.doc.lineAt(p); addLine(l.from, 'cm-codeline'); p = l.to + 1 } }
         if (MARK[name] && n.to > n.from) ranges.push([n.from, n.to, Decoration.mark({ class: MARK[name] })])
-        const live = touches(state, act, n.from, n.to)
-        if (live) return
+        if (/^(Link|URL|Code)/.test(name) && touches(state, act, n.from, n.to)) return      // a link or code being edited shows its source; everything else never shows its marks
         if (name === 'HeaderMark') { const end = state.doc.sliceString(n.to, n.to + 1) === ' ' ? n.to + 1 : n.to; ranges.push([n.from, end, hide]) }
         else if (name === 'EmphasisMark' || name === 'StrikethroughMark' || name === 'CodeMark' && n.node.parent?.name === 'InlineCode') ranges.push([n.from, n.to, hide])
         else if (name === 'QuoteMark') { const end = state.doc.sliceString(n.to, n.to + 1) === ' ' ? n.to + 1 : n.to; ranges.push([n.from, end, hide]) }
@@ -150,8 +150,12 @@ function inlineDecos(view) {
         }
       }
     })
-    // [[wiki links]], @dates and $inline math$ are not Markdown syntax, so find them by pattern
     const text = state.doc.sliceString(from, to)
+    for (const m of text.matchAll(/\*\*([^*\n]*)\*\*/g)) {                  // "**bold **" while a space was just typed: still bold, still no stars
+      const a = from + m.index, b = a + m[0].length; if (!m[1] || (m[1] === m[1].trim())) continue
+      ranges.push([a, b, Decoration.mark({ class: 'cm-strong' })], [a, a + 2, hide], [b - 2, b, hide])
+    }
+    // [[wiki links]], @dates and $inline math$ are not Markdown syntax, so find them by pattern
     for (const m of text.matchAll(/\[\[(?!file:)([^\]\n]+)\]\]/g)) {
       const a = from + m.index, b = a + m[0].length
       ranges.push([a, b, Decoration.mark({ class: 'cm-wiki' })])
@@ -182,7 +186,10 @@ const livePlugin = ViewPlugin.fromClass(class {
     if (u.docChanged || u.viewportChanged || u.selectionSet || u.focusChanged || syntaxTree(u.state) !== syntaxTree(u.startState))
       this.decorations = inlineDecos(u.view)
   }
-}, { decorations: v => v.decorations })
+}, {
+  decorations: v => v.decorations,
+  provide: p => EditorView.atomicRanges.of(v => { const d = v.plugin(p)?.decorations; return d ? d.update({ filter: (a, b, x) => x === hide || !!x.spec.widget }) : Decoration.none })      // the cursor steps over what is hidden
+})
 
 /* ---------- formatting commands ---------- */
 function wrap(view, before, after = before, ph = '') {
@@ -213,6 +220,26 @@ function linePrefix(view, prefix) {
   }
   view.dispatch({ changes })
   return true
+}
+const MARKS = ['**', '~~', '*', '_']
+const eraseMark = view => {                       // Backspace after something hidden takes the formatting away, not half of it
+  const { state } = view, r = state.selection.main; if (!r.empty) return false
+  const l = state.doc.lineAt(r.head), at = r.head - l.from, m = l.text.match(PREFIX), start = m[1].length + (m[2] || '').length
+  if (m[2] && at > 0 && at <= start) { view.dispatch({ changes: { from: l.from + m[1].length, to: l.from + start } }); return true }
+  const pic = EMBED.test(l.text.trim()) ? l : at === 0 && l.number > 1 && EMBED.test(state.doc.line(l.number - 1).text.trim()) ? state.doc.line(l.number - 1) : null
+  if (pic) { view.dispatch({ changes: { from: pic.from, to: Math.min(state.doc.length, pic.to + 1) } }); return true }
+  for (let n = syntaxTree(state).resolveInner(r.head, -1); n; n = n.parent) {
+    if (!['StrongEmphasis', 'Emphasis', 'Strikethrough'].includes(n.name)) continue
+    const k = MARKS.find(k => state.sliceDoc(n.from, n.from + k.length) === k && state.sliceDoc(n.to - k.length, n.to) === k).length
+    if (r.head !== n.to && r.head !== n.from + k) continue
+    if (r.head === n.to) { view.dispatch({ changes: n.to - n.from > 2 * k + 1 ? { from: n.to - k - 1, to: n.to - k } : { from: n.from, to: n.to } }); return true }      // the last letter of the bold word
+    view.dispatch({ changes: [{ from: n.from, to: n.from + k }, { from: n.to - k, to: n.to }] }); return true
+  }
+  return false
+}
+const besidePicture = (view, from, to, text) => {   // typing next to a picture starts a new line
+  const l = view.state.doc.lineAt(from); if (from !== to || !EMBED.test(l.text.trim())) return false
+  const before = from === l.from; view.dispatch({ changes: { from: before ? l.from : l.to, insert: before ? text + '\n' : '\n' + text }, selection: { anchor: before ? l.from + text.length : l.to + 1 + text.length } }); return true
 }
 const continueList = view => {                     // Enter inside a list starts the next item
   const { state } = view, r = state.selection.main
@@ -251,9 +278,10 @@ const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, plac
           markdown({ base: markdownLanguage }),
           filesField, focusField, blocks, livePlugin,
           EditorView.focusChangeEffect.of((_, focusing) => focusEffect.of(focusing)),
-          cmPlaceholder(placeholder || ''),
+          cmPlaceholder(placeholder || ''), EditorView.inputHandler.of(besidePicture),
           keymap.of([
             { key: 'Enter', run: continueList },
+            { key: 'Backspace', run: eraseMark },
             { key: 'Mod-b', run: v => wrap(v, '**', '**', 'bold') },
             { key: 'Mod-i', run: v => wrap(v, '*', '*', 'italic') },
             ...defaultKeymap, ...historyKeymap, indentWithTab
@@ -312,6 +340,11 @@ const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, plac
     },
     posAt: (node, offset) => view.current.posAtDOM(node, offset),
     focus: () => view.current?.focus(),
+    focusEnd: () => { const v = view.current; v.dispatch({ selection: { anchor: v.state.doc.length } }); v.focus() },
+    task: () => {                     // one more tick box at the end
+      const v = view.current, last = v.state.doc.line(v.state.doc.lines), ins = /^\s*- \[ \] ?$/.test(last.text) ? '' : (last.text.trim() ? '\n' : '') + '- [ ] '
+      v.dispatch({ changes: { from: last.to, insert: ins }, selection: { anchor: last.to + ins.length } }); v.focus()
+    },
     measure: () => view.current?.requestMeasure()
   }), [])
 

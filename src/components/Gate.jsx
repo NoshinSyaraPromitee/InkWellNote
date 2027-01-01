@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react'
 import LockGate from './LockGate'
 import InstallButton from './InstallButton'
 
-export const BUILD = '4.2'
+export const BUILD = '4.5'
 const fmtTime = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const fmtDate = d => d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -28,7 +28,7 @@ export default function Gate({ theme, mode, hasVault, intro, ready, leaving, onU
       {ready && hasVault !== null && <LockGate hasVault={hasVault} onUnlocked={onUnlocked} />}
       {ready && hasVault !== null && <div className="lg-install"><InstallButton variant="gate" /></div>}
     </div>
-    <a className="gate-privacy" href="/privacy.html" target="_blank" rel="noopener">Privacy and terms</a>
+    <a className="gate-privacy" href="/privacy.html" target="_blank" rel="noopener">Terms and conditions &middot; Privacy policy</a>
     <span style={{ position: 'absolute', right: 14, bottom: 10, fontSize: 12, opacity: .9, letterSpacing: '.06em', textShadow: '0 1px 6px rgba(0,0,0,.5)' }}>v{BUILD}</span>
   </div>
 }

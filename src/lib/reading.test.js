@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest'
 import { splitLines } from './handwriting'
 import { charTable, decode, makeWords } from './ctc'
 import { dueWords } from './text'
+import { scribble, scrub } from './scribble'
 import { cleanNote } from './safe'
 import { nearestShape } from './shapes'
 import { catchTree } from './walk'
@@ -62,4 +63,18 @@ it('a long swipe in the gallery stops at the tree, and the next one leaves it', 
 it('a stroke keeps its pen when a backup is restored, and unknown pens are dropped', () => {
   const s = kind => cleanNote({ id: 'abcd1234', type: 'ink', ink: { strokes: [{ pts: [[-900, -40, .5]], color: '#123456', size: 90, tool: 'pen', kind }] } }).ink.strokes[0]
   expect(s('crayon')).toMatchObject({ kind: 'crayon', size: 90, pts: [[-900, -40, .5]] }); expect(s('toString').kind).toBe(undefined)
+})
+describe('scribbling something out', () => {
+  const zig = (x, y, w, h, n) => Array.from({ length: n * 8 + 1 }, (_, i) => { const k = Math.floor(i / 8), t = i % 8 / 8, a = k % 2 ? 1 - t : t; return [x + w * i / (n * 8), y + h * a, .5] })
+  const line = (x0, y0, x1, y1) => ({ tool: 'pen', size: 3, pts: Array.from({ length: 30 }, (_, i) => [x0 + (x1 - x0) * i / 29, y0 + (y1 - y0) * i / 29, .5]) })
+  it('takes the small things under it and leaves the rest', () => { const a = line(110, 110, 130, 112), b = line(300, 300, 340, 300); expect(scrub([a, b], scribble(zig(90, 90, 80, 40, 9)), true)).toEqual([b]) })
+  it('takes a long line whole, or only the part under it', () => {
+    const l = line(0, 110, 600, 110), z = scribble(zig(200, 90, 120, 40, 10)); expect(scrub([l], z, true)).toEqual([])
+    const cut = scrub([l], z, false); expect(cut.length).toBe(2); expect(cut[0].pts.at(-1)[0]).toBeLessThan(205); expect(cut[1].pts[0][0]).toBeGreaterThan(315)
+  })
+  it('is not fooled by waves, lines, loops, a "w", or shading that stops at an outline', () => {
+    expect(scribble(Array.from({ length: 80 }, (_, i) => [i * 5, 30 * Math.sin(i / 5)]))).toBe(null); expect(scribble(line(0, 0, 200, 90).pts)).toBe(null); expect(scribble(zig(0, 0, 40, 30, 4))).toBe(null)
+    expect(scribble(Array.from({ length: 120 }, (_, i) => [i * 2 + 20 * Math.cos(i / 4), 20 * Math.sin(i / 4)]))).toBe(null)
+    const outline = line(80, 132, 400, 132); expect(scrub([outline], scribble(zig(100, 90, 120, 43, 12)), true)).toEqual([outline])
+  })
 })

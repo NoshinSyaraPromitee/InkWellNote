@@ -1,14 +1,14 @@
 /* A canvas without edges. One finger, the wheel or the hand tool moves it; two fingers or Ctrl + wheel zoom.
    The view is written straight to the elements marked data-world, so moving never redraws the page. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { penState } from './Ink'
+import { createElement, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { fingerDraws } from './Ink'
 
 const MIN = .15, MAX = 4, clamp = z => Math.min(MAX, Math.max(MIN, z))
 const SKIP = 'button,input,textarea,select,a,[data-nopan]'
 
-export function useInfinite({ start, gap = 40, panWith, onMove, onSettle }) {
+export function useInfinite({ start, gap = 40, panWith, onMove, onSettle, content }) {
   const wrap = useRef(null), view = useRef(start), [z, setZ] = useState(start.z), opt = useRef({}), moved = useRef(false)
-  opt.current = { gap, panWith, onMove, onSettle }
+  opt.current = { gap, panWith, onMove, onSettle, content }
   const apply = () => {
     const el = wrap.current, { x, y, z } = view.current; if (!el) return
     for (const w of el.querySelectorAll('[data-world]')) w instanceof SVGElement ? w.setAttribute('transform', `translate(${x} ${y}) scale(${z})`) : (w.style.transform = `translate(${x}px,${y}px) scale(${z})`)
@@ -16,10 +16,29 @@ export function useInfinite({ start, gap = 40, panWith, onMove, onSettle }) {
     el.style.backgroundSize = `${g}px ${g}px`; el.style.backgroundPosition = `${x}px ${y}px`
   }
   useLayoutEffect(apply)                                                   // new elements get the view too
-  const settle = useRef(0)
+  const settle = useRef(0), bars = useRef({}), all = useRef(null)
+  /* Scroll bars: only there while the page moves, and only if something lies outside the screen. */
+  const track = show => {
+    const el = wrap.current, { x, y, z } = view.current; if (!el) return
+    if (show && !all.current) all.current = opt.current.content?.() || false
+    const c = all.current, W = el.clientWidth, H = el.clientHeight
+    for (const [k, size, from, to] of c ? [['h', W, c.x0 * z + x, c.x1 * z + x], ['v', H, c.y0 * z + y, c.y1 * z + y]] : []) {
+      const b = bars.current[k]; if (!b) continue
+      const lo = Math.min(from - 40, 0), hi = Math.max(to + 40, size), need = from < 0 || to > size, room = size - 24, len = Math.max(44, room * size / (hi - lo)), at = hi - lo > size ? -lo / (hi - lo - size) * (room - len) : 0
+      b.classList.toggle('on', show && need); b.dataset.scale = (hi - lo - size) / Math.max(1, room - len)
+      b.style[k === 'h' ? 'width' : 'height'] = len + 'px'; b.style.transform = k === 'h' ? `translateX(${at}px)` : `translateY(${at}px)`
+    }
+    clearTimeout(bars.current.timer); if (show) bars.current.timer = setTimeout(() => { all.current = null; for (const k of 'hv') if (!bars.current[k]?.matches(':hover,.held')) bars.current[k]?.classList.remove('on') }, 1300)
+  }
+  const grab = k => e => {
+    e.preventDefault(); e.stopPropagation(); const b = e.currentTarget, s = +b.dataset.scale || 1, p0 = k === 'h' ? e.clientX : e.clientY, v0 = view.current; b.setPointerCapture(e.pointerId); b.classList.add('held')
+    b.onpointermove = m => { const d = ((k === 'h' ? m.clientX : m.clientY) - p0) * s; api.set(k === 'h' ? { ...v0, x: v0.x - d } : { ...v0, y: v0.y - d }) }
+    b.onpointerup = b.onpointercancel = () => { b.onpointermove = b.onpointerup = null; b.classList.remove('held'); track(true) }
+  }
+  const scrollBars = ['h', 'v'].map(k => createElement('i', { key: k, ref: n => { bars.current[k] = n }, className: 'cv-bar ' + k, 'data-nopan': '', 'aria-hidden': true, onPointerDown: grab(k) }))
   const [api] = useState(() => {
     const set = v => {
-      view.current = { x: v.x, y: v.y, z: clamp(v.z) }; moved.current = true; apply(); setZ(view.current.z); opt.current.onMove?.()
+      view.current = { x: v.x, y: v.y, z: clamp(v.z) }; moved.current = true; apply(); track(true); setZ(view.current.z); opt.current.onMove?.()
       clearTimeout(settle.current); settle.current = setTimeout(() => opt.current.onSettle?.(view.current), 400)
     }
     const local = (cx, cy) => { const r = wrap.current.getBoundingClientRect(); return [cx - r.left, cy - r.top] }
@@ -96,6 +115,7 @@ export function useInfinite({ start, gap = 40, panWith, onMove, onSettle }) {
     L.forEach(([n, f]) => el.addEventListener(n, f, true)); el.addEventListener('wheel', wheel, { passive: false }); el.addEventListener('scroll', scroll); addEventListener('keydown', key); addEventListener('keyup', key)
     return () => { cancelAnimationFrame(fling); clearTimeout(settle.current); L.forEach(([n, f]) => el.removeEventListener(n, f, true)); el.removeEventListener('wheel', wheel); el.removeEventListener('scroll', scroll); removeEventListener('keydown', key); removeEventListener('keyup', key) }
   }, [api])
-  return { wrap, view, z, moved, ...api }
+  useEffect(() => () => clearTimeout(bars.current.timer), []) // eslint-disable-line
+  return { wrap, view, z, moved, scrollBars, ...api }
 }
-export const fingerPans = e => e.pointerType === 'touch' && penState.seen      // once a pen is used, fingers only move the page
+export const fingerPans = e => e.pointerType === 'touch' && !fingerDraws()

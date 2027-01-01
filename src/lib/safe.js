@@ -24,6 +24,7 @@ export function safeUrl(u) {
   } catch { return null }
 }
 
+export const cleanTitle = t => str(t, 300).replace(/\*\*|~~|`/g, '').replace(/^\s*(?:#{1,6}\s+|[-*] \[[ xX]\]\s*)/, '')
 const TYPES = ['doc', 'ink', 'canvas', 'kanban', 'table', 'pdf']
 const stroke = s => s && typeof s === 'object' ? {
   pts: arr(s.pts, 20000, p => Array.isArray(p) ? [num(p[0]), num(p[1]), num(p[2], .5)] : null),
@@ -81,7 +82,7 @@ export function cleanNote(n) {
   if (!n || typeof n !== 'object' || !isId(n.id)) return null
   const type = oneOf(n.type, TYPES, 'doc')
   const out = {
-    id: n.id, type, title: str(n.title, 300) || 'Untitled', body: str(n.body, 3_000_000),
+    id: n.id, type, title: cleanTitle(n.title) || 'Untitled', body: str(n.body, 3_000_000),
     tags: arr(n.tags, 40, t => cleanTag(t) || null),
     notebookId: id(n.notebookId), pinned: n.pinned ? 1 : 0, created: num(n.created, Date.now()),
     updated: num(n.updated, Date.now()), date: date(n.date), trashed: num(n.trashed, 0), ocrText: str(n.ocrText, 1_000_000)
@@ -89,7 +90,7 @@ export function cleanNote(n) {
   if (type === 'ink' || (type === 'doc' && (n.ink || n.boxes))) {           // every page can carry ink and free text boxes
     out.ink = { strokes: strokes(n.ink?.strokes), paper: oneOf(n.ink?.paper, ['lines', 'grid', 'dots', 'plain'], type === 'ink' ? 'lines' : 'plain') }
     const w = num(n.ink?.w); if (w > 0) out.ink.w = Math.min(4000, Math.max(200, w))
-    out.boxes = arr(n.boxes, 1000, b => b && isId(b.id) ? { id: b.id, x: num(b.x), y: num(b.y), w: Math.max(40, num(b.w, 220)), size: Math.min(120, Math.max(10, num(b.size, 20))), color: color(b.color), text: str(b.text, 20000) } : null)
+    out.boxes = arr(n.boxes, 1000, b => b && isId(b.id) ? { id: b.id, x: num(b.x), y: num(b.y), w: Math.max(40, num(b.w, 220)), size: Math.min(120, Math.max(10, num(b.size, 20))), color: color(b.color), text: str(b.text, 20000), ...(isId(b.img) ? { img: b.img, h: Math.min(8000, Math.max(20, num(b.h, 220))) } : {}) } : null)
     if (type === 'ink' && !out.ink.w && out.ink.strokes.length) {          // pages from before v2.8 kept their text under the drawing: put it there
       out.ink.w = 1000
       if (out.body.trim() && out.body.length <= 20000) {

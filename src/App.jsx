@@ -1,9 +1,11 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { useVault, createNote, getNote, patchNote, addFile, updateFileMeta, today, uid, vaultExists, isUnlocked, lock, flush } from './lib/db'
+import { niceDay, plain } from './lib/text'
 import { openPdf, pdfText } from './lib/pdf'
 import { ocrImage } from './lib/ocr'
 import { loader } from './lib/loader'
-import { safeUrl, str } from './lib/safe'
+import { cleanTitle, safeUrl, str } from './lib/safe'
+import { TEMPLATES } from './lib/templates'
 import { THEMES, migrateTheme } from './lib/themes'
 import { Background } from './components/Decor'
 import { Header, BottomBar, NoteGrid, NoteList, EmptyState, TemplatePicker, ViewToggle } from './components/Shell'
@@ -14,7 +16,10 @@ import { SettingsView } from './components/Misc'
 import QuickCapture from './components/QuickCapture'
 import { penState } from './components/Ink'
 import { recording } from './components/Media'
+import { agreed, termsAreNew } from './components/LockGate'
 import Gate from './components/Gate'
+import Toasts from './components/Toasts'
+import { problem } from './lib/toast'
 import PaperLoader from './components/PaperLoader'
 import PopScore from './components/PopScore'
 
@@ -68,7 +73,8 @@ export default function App() {
     await flush()
     lock(); setLeaving(false); setUnlocked(false); setHasVault(true)
   }
-  const onUnlocked = () => { setUnlocked(true); setLeaving(true); setTimeout(() => setLeaving(false), reduce ? 0 : 900) }
+  const [news, setNews] = useState(false)
+  const onUnlocked = () => { setNews(termsAreNew()); setUnlocked(true); setLeaving(true); setTimeout(() => setLeaving(false), reduce ? 0 : 900) }
 
   // auto-lock after inactivity, and (optionally) when the app goes to the background
   useEffect(() => {
@@ -94,9 +100,11 @@ export default function App() {
     <div className={`stage theme-${settings.theme} mode-${settings.mode}`}>
       <Background theme={settings.theme} mode={settings.mode} motion={settings.liveBg !== false} />
     </div>
+    {unlocked && <Toasts />}
     {unlocked && <Main settings={settings} setSettings={setSettings} lockNow={lockNow} entry={entry} />}
     {showGate && <Gate theme={settings.theme} mode={settings.mode} hasVault={hasVault} intro={!reduce && settings.splash !== false}
       ready={introDone} leaving={unlocked && leaving} onUnlocked={onUnlocked} />}
+    {unlocked && news && <div className="warn-banner news" role="status"><span>The <a href="/privacy.html#terms" target="_blank" rel="noopener">Terms and conditions</a> and <a href="/privacy.html#privacy" target="_blank" rel="noopener">Privacy policy</a> were updated. By continuing you accept them.</span><button onClick={() => { agreed(); setNews(false) }}>OK</button></div>}
     {warning && <div className="warn-banner" role="alert"><span>{warning}</span><button onClick={() => setWarning('')} aria-label="Dismiss">OK</button></div>}
     <PaperLoader />
     <PopScore />
@@ -104,6 +112,8 @@ export default function App() {
 }
 
 function Main({ settings, setSettings, lockNow, entry }) {
+  const [day, setDay] = useState(today)                                    // a new day starts: dates, due tasks and the quote follow by themselves
+  useEffect(() => { const f = () => setDay(today()), iv = setInterval(f, 30000); document.addEventListener('visibilitychange', f); return () => { clearInterval(iv); document.removeEventListener('visibilitychange', f) } }, [])
   const [view, setView] = useState('home')
   const [filter, setFilter] = useState({ kind: 'all' })
   const [noteId, setNoteId] = useState(null)
@@ -123,7 +133,7 @@ function Main({ settings, setSettings, lockNow, entry }) {
   const setSel = s => { if (s && view === 'note') closeNote(); setSelIds(s) }
   useEffect(() => setSelIds(null), [filter, homeView, theme])
 
-  useEffect(() => { penState.seen = !!settings.penOnly }, [settings.penOnly])
+  useEffect(() => { penState.only = !!settings.penOnly }, [settings.penOnly])
 
   const open = id => { setNoteId(id); setView('note'); setMenu(false); history.pushState({ id }, '') }
   const closeNote = () => history.back()
@@ -146,15 +156,15 @@ function Main({ settings, setSettings, lockNow, entry }) {
   }
   const quickSave = async (text, strokes = [], pad) => {
     setQuick(null)
-    const body = text.replace(/(\n?- \[ \] )+$/, '').trimEnd()
+    const body = text.slice(0, 20000).replace(/(\n?- \[ \] ?)+$/, '').trimEnd()
     if (!body && !strokes.length) return
-    const first = body.split('\n')[0].replace(/^- \[ \] /, '').slice(0, 50), title = first || 'Quick note'
+    const first = plain(body.split('\n').find(l => plain(l)) || '').slice(0, 50), title = first || 'Quick note'
     const down = body ? body.split('\n').reduce((a, l) => a + Math.ceil((l.length + 1) / (pad ? pad.w / 11 : 60)) * 40, 40) : 0      // ink goes below any typed text
     const n = await createNote('doc', { title, body, tags: ['quick'], ...(strokes.length && { ink: { paper: 'lines', w: pad.w, strokes: strokes.map(s => ({ ...s, pts: s.pts.map(([x, y, p]) => [x, y + down, p]) })) } }) })
     if (!strokes.length) return
     // saved already; now read it quietly so the note gets a real title and can be found by search
     const read = await import('./lib/ocr').then(m => m.recognizeStrokes(strokes)).then(t => t.trim(), () => '')
-    if (read) patchNote(n.id, { ocrText: read, ...(!first && getNote(n.id)?.title === title && { title: read.split('\n')[0].slice(0, 50) }) })
+    if (read) patchNote(n.id, { ocrText: read, ...(!first && getNote(n.id)?.title === title && { title: plain(read.split('\n')[0]).slice(0, 50) }) })
   }
 
   // share target + home-screen shortcuts (handled once, after unlocking)
@@ -168,7 +178,7 @@ function Main({ settings, setSettings, lockNow, entry }) {
     }
     if (e.action === 'quick') setQuick({})
     if (e.action === 'checklist') setQuick({ checklist: true })
-    if (e.action === 'ink') { nextPage.draw = true; make('doc', { title: 'Ink ' + today() }) }
+    if (e.action === 'ink') { nextPage.draw = true; make('doc', { title: 'Ink, ' + niceDay(today()) }) }
   }, []) // eslint-disable-line
 
   useEffect(() => {
@@ -187,15 +197,15 @@ function Main({ settings, setSettings, lockNow, entry }) {
     const id = uid(), f = await addFile(id, file, file.name)
     await createNote('pdf', { id, title: file.name.replace(/\.pdf$/i, '').slice(0, 200), pdf: { fileId: f.id, pages: doc.numPages, text, ann: {} }, tags: ['pdf'] })
     open(id)
-  }).catch(e => alert('Could not import PDF: ' + e.message))
+  }).catch(e => problem('Could not import PDF: ' + e.message))
   const importScan = file => loader.run('Scanning your page', async () => {
     if (!file.type.startsWith('image/')) throw new Error('That file is not an image.')
     const id = uid(), f = await addFile(id, file, 'scan-' + today())
     const text = await ocrImage(file).catch(() => '')
     await updateFileMeta(f.id, { text })
-    await createNote('doc', { id, title: 'Scan ' + today(), body: `![[file:${f.id}|scan]]\n\n**Scanned text:**\n${text}`, ocrText: text, tags: ['scan'] })
+    await createNote('doc', { id, title: 'Scan, ' + niceDay(today()), body: `![[file:${f.id}|scan]]\n\n**Scanned text:**\n${text}`, ocrText: text, tags: ['scan'] })
     open(id)
-  }).catch(e => alert('Scan failed: ' + e.message))
+  }).catch(e => problem('Scan failed: ' + e.message))
 
   const tagCounts = useMemo(() => {
     const c = {}; notes.forEach(n => (n.tags || []).forEach(t => { c[t] = (c[t] || 0) + 1 }))
@@ -220,12 +230,12 @@ function Main({ settings, setSettings, lockNow, entry }) {
     : filter.kind === 'trash' ? nav.trash[0] : nav.all[0]
   const toggle = <ViewToggle value={homeView} onChange={v => setSettings({ ...settings, homeView: v })} />
 
-  const picking = { sel, setSel, notebooks, inTrash: filter.kind === 'trash', onNew: () => setPicker(true) }
+  const picking = { sel, setSel, notebooks, inTrash: filter.kind === 'trash', kind: filter.kind, onNew: () => setPicker(true) }
   const listView = split
     ? <div className={'split' + (view === 'note' && noteId ? ' has-note' : '')}>
         <NoteList theme={theme} notes={filtered} open={open} activeId={view === 'note' ? noteId : null} title={filter.kind === 'all' ? '' : gridTitle} toggle={toggle} {...picking} />
         <div className="detail">
-          {view === 'note' && noteId ? <NoteView key={noteId} id={noteId} notes={notes} notebooks={notebooks} theme={theme} open={open} openTitle={openTitle} close={closeNote} />
+          {view === 'note' && noteId ? <NoteView key={noteId} mode={settings.mode} setMode={m => setSettings({ ...settings, mode: m })} id={noteId} notes={notes} notebooks={notebooks} theme={theme} open={open} openTitle={openTitle} close={closeNote} />
             : <EmptyState theme={theme} onNew={() => setPicker(true)} />}
         </div>
       </div>
@@ -241,14 +251,14 @@ function Main({ settings, setSettings, lockNow, entry }) {
   let main, full = false
   if (view === 'home' && homeView === 'gallery') { main = galleryView; full = true }
   else if (split && (view === 'home' || view === 'note')) { main = listView; full = true }
-  else if (view === 'note' && noteId) main = <NoteView key={noteId} id={noteId} notes={notes} notebooks={notebooks} theme={theme} open={open} openTitle={openTitle} close={closeNote} />
+  else if (view === 'note' && noteId) main = <NoteView key={noteId} mode={settings.mode} setMode={m => setSettings({ ...settings, mode: m })} id={noteId} notes={notes} notebooks={notebooks} theme={theme} open={open} openTitle={openTitle} close={closeNote} />
   else if (view === 'graph') main = <GraphView notes={notes} open={open} />
-  else if (view === 'tasks') main = <TasksView notes={notes} open={open} />
-  else if (view === 'calendar') main = <CalendarView notes={notes} open={open} createDaily={d => {
+  else if (view === 'tasks') main = <TasksView notes={notes} open={open} onNew={() => pick(TEMPLATES.find(t => t.id === 'checklist'))} />
+  else if (view === 'calendar') main = <CalendarView key={day} notes={notes} open={open} createDaily={d => {
     const ex = notes.find(n => n.date === d && (n.tags || []).includes('journal'))
-    ex ? open(ex.id) : make('doc', { title: d, date: d, tags: ['journal'], body: '## Notes\n\n\n## Tasks\n- [ ] \n' })
+    ex ? open(ex.id) : make('doc', { title: niceDay(d), date: d, tags: ['journal'], body: '## Notes\n\n\n## Tasks\n- [ ] \n' })
   }} />
-  else if (view === 'search') main = <SearchView notes={notes} q={q} open={open} />
+  else if (view === 'search') main = <SearchView notes={notes} q={q} open={open} onNew={t => make('doc', { title: cleanTitle(t) })} />
   else if (view === 'settings') main = <SettingsView settings={settings} setSettings={setSettings} lockNow={lockNow} />
   else main = listView
 

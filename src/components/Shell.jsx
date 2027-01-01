@@ -6,17 +6,18 @@ import { addNotebook, updateNotebook, deleteNotebook, patchNote, trashNote, rest
 import { THEMES, tagColor } from '../lib/themes'
 import { TEMPLATES } from '../lib/templates'
 import { Stars, Pines, Gingham, Bow, CardDecor, SidebarDecor, Thumb, EmptyBook } from './Decor'
-import { noteText } from '../lib/text'
+import { noteText, plain } from '../lib/text'
 import { cleanTag } from '../lib/safe'
 import { tap } from '../lib/tap'
 import { quote } from '../lib/quotes'
 import Modal from './Modal'
 import InstallButton from './InstallButton'
+import { toast } from '../lib/toast'
 
 export const TYPE_ICON = { doc: FileText, ink: PenTool, canvas: Shapes, kanban: KIcon, table: Table2, pdf: FileType2, scan: ScanLine }
 
 export const preview = n => n.type === 'doc' || n.type === 'ink'
-  ? [n.body || '', ...(n.boxes || []).map(b => b.text)].join('\n').replace(/\s*@\d{4}-\d{2}-\d{2}/g, '').replace(/!\[\[[^\]]*\]\]/g, '').replace(/^\s*[-*+]\s+\[[ xX]\]\s*/gm, '').replace(/[#*>`|$\[\]!-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 140)
+  ? plain([n.body || '', ...(n.boxes || []).map(b => b.text)].join('\n').replace(/\s*@\d{4}-\d{2}-\d{2}/g, '')).replace(/[|$]|^-{3,}$/gm, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)
   : noteText(n).split('\n').slice(1).join(' ').replace(/\s+/g, ' ').trim().slice(0, 120)
 
 function Logo({ theme }) {
@@ -143,7 +144,7 @@ export function SelectBar({ sel, setSel, notes, notebooks, inTrash }) {
         <option value="" disabled>Move to...</option><option value="-">No folder</option>{notebooks.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
       </select></>}
     <button className="del" disabled={none} onClick={() => {
-      if (!inTrash) return each(n => trashNote(n.id))
+      if (!inTrash) { const gone = chosen.map(n => n.id); each(n => trashNote(n.id)); return toast(gone.length > 1 ? gone.length + ' notes moved to trash' : 'Moved to trash', () => gone.forEach(restoreNote)) }
       if (confirm(`Delete ${chosen.length} note${chosen.length > 1 ? 's' : ''} forever? This cannot be undone.`)) each(n => deleteNote(n.id))
     }}><Trash2 size={16} /> {inTrash ? 'Delete forever' : 'Delete'}</button>
   </div>
@@ -157,14 +158,22 @@ const cardProps = (n, sel, setSel, open) => ({
 })
 const Tick = ({ on }) => <i className={'tick' + (on ? ' on' : '')}>{on && <Check size={15} />}</i>
 
+const EMPTY = {
+  trash: ['The trash is empty', 'Notes you delete wait here, so you can still bring them back.'],
+  pinned: ['Nothing pinned yet', 'Open a note and tap the star to keep it here.'],
+  notebook: ['This folder is empty', 'Notes you start while it is open go straight into it.'],
+  tag: ['No notes with this tag', 'Add tags from a note\u2019s folder, date and tags button.']
+}
+const EmptyText = ({ kind }) => { const [a, b] = EMPTY[kind] || ['Your notes will live here', 'Tap New Note to write, draw or start a checklist.']; return <><b>{a}</b><p>{b}</p></> }
+
 /* Grid of cards (Library / Autumnal) */
-export function NoteGrid({ theme, notes, open, title, notebooks, toggle, onNew, sel, setSel, inTrash }) {
+export function NoteGrid({ theme, notes, open, title, notebooks, toggle, onNew, sel, setSel, inTrash, kind }) {
   const nb = Object.fromEntries(notebooks.map(b => [b.id, b.name]))
   return (
     <div className="grid-wrap">
       <div className="grid-head"><h2 className="grid-title">{title}</h2>{!inTrash && <button className="list-new" onClick={onNew}><Plus size={18} /> New Note</button>}<SelectBtn notes={notes} setSel={setSel} />{toggle}</div>
       {sel && <SelectBar {...{ sel, setSel, notes, notebooks, inTrash }} />}
-      {!notes.length && <div className="empty paper">Nothing here yet. Tap the new note button to begin.</div>}
+      {!notes.length && <div className="empty paper"><EmptyText kind={kind} /></div>}
       <div className="note-grid">
         {notes.map((n, i) => {
           const I = TYPE_ICON[n.type] || FileText
@@ -186,13 +195,13 @@ export function NoteGrid({ theme, notes, open, title, notebooks, toggle, onNew, 
 }
 
 /* List column (Ocean / Cottage) */
-export function NoteList({ theme, notes, open, activeId, onNew, title, toggle, notebooks, sel, setSel, inTrash }) {
+export function NoteList({ theme, notes, open, activeId, onNew, title, toggle, notebooks, sel, setSel, inTrash, kind }) {
   return (
     <div className="note-list">
       <div className="list-top"><button className="big-new" onClick={onNew}><Plus size={22} /> New Note</button>{toggle}<SelectBtn notes={notes} setSel={setSel} /></div>
       {sel && <SelectBar {...{ sel, setSel, notes, notebooks, inTrash }} />}
       {title && <div className="list-title">{title}</div>}
-      {!notes.length && <p className="muted list-empty">Nothing here yet.</p>}
+      {!notes.length && <div className="list-empty"><EmptyText kind={kind} /></div>}
       {notes.map((n, i) => (
         <div key={n.id} className={'list-card' + (n.id === activeId ? ' active' : '') + (sel?.has(n.id) ? ' picked-card' : '')} {...cardProps(n, sel, setSel, open)}>
           {sel && <Tick on={sel.has(n.id)} />}
@@ -214,7 +223,7 @@ export function EmptyState({ theme, onNew }) {
     <div className="empty-state">
       <EmptyBook theme={theme} />
       <h2 className="quote">{quote()}</h2>
-      <button className="big-new" onClick={onNew}><Plus size={20} /> New Note</button>
+      <button className="btn quiet" onClick={onNew}><Plus size={20} /> New Note</button>
     </div>)
 }
 

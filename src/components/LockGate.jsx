@@ -19,6 +19,11 @@ const KEY = 'inkwell-guard'
 const guard = () => { try { return JSON.parse(localStorage.getItem(KEY)) || { fails: 0, until: 0 } } catch { return { fails: 0, until: 0 } } }
 const setGuard = g => { try { localStorage.setItem(KEY, JSON.stringify(g)) } catch { /* private mode */ } }
 
+/* Which version of the terms was accepted on this device. Change the date when the page changes, and everyone is told once. */
+const TERMS = '2027-01-02'
+export const agreed = () => { try { localStorage.setItem('inkwell-terms', TERMS) } catch { /* private mode */ } }
+export const termsAreNew = () => { try { return localStorage.getItem('inkwell-terms') !== TERMS } catch { return false } }
+
 function PassInput({ value, onChange, placeholder, autoFocus, autoComplete }) {
   const [vis, setVis] = useState(false)
   return <div className="lg-pass">
@@ -43,7 +48,7 @@ export function RecoveryKey({ code }) {
 }
 
 export default function LockGate({ hasVault, onUnlocked }) {
-  const [p1, setP1] = useState(''), [p2, setP2] = useState('')
+  const [agree, setAgree] = useState(false), [p1, setP1] = useState(''), [p2, setP2] = useState('')
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
   const [wait, setWait] = useState(0), [forgot, setForgot] = useState(false), [erase, setErase] = useState(false), [eraseText, setEraseText] = useState('')
   const [code, setCode] = useState(''), [newKey, setNewKey] = useState(''), [canReset, setCanReset] = useState(false)
@@ -63,8 +68,8 @@ export default function LockGate({ hasVault, onUnlocked }) {
     setGuard(g); return `(${g.fails} attempt${g.fails > 1 ? 's' : ''})`
   }
   const create = async e => {
-    e.preventDefault(); setErr(weak()); if (weak()) return
-    setBusy(true)
+    e.preventDefault(); const no = weak() || (!agree && 'Please tick the box to agree to the terms first.'); setErr(no || ''); if (no) return
+    setBusy(true); agreed()
     try { const k = await createVault(p1); setP1(''); setP2(''); setNewKey(k) } catch (x) { setErr('Could not create the vault: ' + x.message) }
     setBusy(false)
   }
@@ -102,8 +107,9 @@ export default function LockGate({ hasVault, onUnlocked }) {
       <div className={'lg-meter s' + s}><i /><span>{p1 ? LABEL[s] : ' '}</span></div>
       <PassInput value={p2} onChange={setP2} placeholder="Type it again" autoComplete="new-password" />
       {err && <p className="lg-err" role="alert">{err}</p>}
+      <label className="lg-agree"><input type="checkbox" checked={agree} onChange={e => setAgree(e.target.checked)} /><span>I agree to the <a href="/privacy.html#terms" target="_blank" rel="noopener">Terms and conditions</a> and have read the <a href="/privacy.html#privacy" target="_blank" rel="noopener">Privacy policy</a>.</span></label>
       <button className="lg-go" disabled={busy}>{busy ? 'Sealing the vault\u2026' : 'Create & enter'}</button>
-      <p className="lg-terms">Your notes and passphrase stay on this device. By creating it you accept the <a href="/privacy.html#terms" target="_blank" rel="noopener">terms</a>.</p>
+      <p className="lg-terms">Free, no account needed. Your notes stay on this device.</p>
     </form>
   }
   const back = () => { setForgot(false); setErase(false); setErr(''); setP1(''); setP2('') }

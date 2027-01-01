@@ -3,6 +3,7 @@
 import Dexie from 'dexie'
 import { useSyncExternalStore } from 'react'
 import { ITER, rand, kdf, newDataKey, wrapKey, unwrapKey, encJSON, decJSON, encBytes, decBytes, aad } from './crypto'
+import { problem as warn } from './toast'
 import { cleanNote, cleanNotebook, safeType, prepareFile, sanitizeSvg, str } from './safe'
 
 export const idb = new Dexie('inkwell')
@@ -45,7 +46,6 @@ export const getNote = id => S.notes.get(id) || null
 export const filesOf = noteId => [...S.files.values()].filter(f => f.noteId === noteId)
 
 /* Problems the user must see (a failed save, unreadable records) go out as a window event; the app shows a banner. */
-const warn = message => { try { dispatchEvent(new CustomEvent('inkwell-warning', { detail: message })) } catch { /* no window (tests) */ } }
 
 /* ---------------- serialised encrypted writes ---------------- */
 const chains = new Map(), pending = new Set()
@@ -179,9 +179,9 @@ export function blankNote(type = 'doc', extra = {}) {
   if (type === 'table') base.table = { columns: [{ id: uid(), name: 'Name', type: 'text' }, { id: uid(), name: 'Done', type: 'checkbox' }], rows: [] }
   return { ...base, ...extra }
 }
-export function saveNote(note) {
+export function saveNote(note, at = Date.now()) {
   if (!key) return Promise.resolve()                                     // locked meanwhile: keep nothing readable in memory
-  const n = { ...note, updated: Date.now() }
+  const n = { ...note, updated: at }
   S.notes.set(n.id, n); emit()
   return schedule('note', n.id)
 }

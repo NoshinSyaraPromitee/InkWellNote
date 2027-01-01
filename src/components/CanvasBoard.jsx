@@ -3,12 +3,14 @@ import { StickyNote, Network, Spline, ImagePlus, Link2, Trash2, GitBranchPlus } 
 import { uid, addFile } from '../lib/db'
 import { tap } from '../lib/tap'
 import { safeUrl } from '../lib/safe'
-import { InkLayer, InkToolbar, useInkTools, useStrokeHistory, penState } from './Ink'
+import { InkLayer, InkToolbar, useInkTools, useStrokeHistory } from './Ink'
 import { useFileUrls } from './Media'
 import { useInfinite, fingerPans } from './useInfinite'
 import CanvasTop, { ZoomBar } from './CanvasTop'
 import { useWriting } from './useWriting'
 import { strokesBBox } from '../lib/ink'
+import { covers } from '../lib/scribble'
+import { problem } from '../lib/toast'
 
 const NOTE_COLORS = ['#fff7c2', '#ffd9c2', '#d8f0c8', '#cfe3ff', '#efd6ff']
 
@@ -22,11 +24,11 @@ export default function CanvasBoard({ note, update, head, close }) {
   const [connectFrom, setConnectFrom] = useState(null)
   const [mode, setMode] = useState(null) // 'connect'
   const fileUrls = useFileUrls(note.id)
-  const cv = useInfinite({ start: board.view || { x: 0, y: 0, z: 1 }, onSettle: view => setBoard({ view }), panWith: e => !e.target.closest('.bitem') && (t.tool === 'select' || fingerPans(e)) }), { wrap, toWorld, center } = cv
+  const cv = useInfinite({ start: board.view || { x: 0, y: 0, z: 1 }, onSettle: view => setBoard({ view }), content: () => extent(), panWith: e => !e.target.closest('.bitem') && (t.tool === 'select' || fingerPans(e)) }), { wrap, toWorld, center } = cv
   const addItem = (it) => { const item = { id: uid(), w: 220, h: 140, ...it }; setBoard(b => ({ ...b, items: [...b.items, item] })); setSel(item.id); return item }
   const addLink = (raw, title, x, y) => {
     const url = safeUrl(raw)
-    if (!url) { alert('Only http(s) links can be clipped.'); return }
+    if (!url) { problem('Only http(s) links can be clipped.'); return }
     addItem({ type: 'link', url, title: (title || url).slice(0, 200), x, y, w: 260, h: 110 })
   }
   const editItem = (id, patch) => setBoard(b => ({ ...b, items: b.items.map(i => i.id === id ? { ...i, ...patch } : i) }))
@@ -38,6 +40,7 @@ export default function CanvasBoard({ note, update, head, close }) {
     setSel(it.id)
     const [sx, sy] = [e.clientX, e.clientY], z = cv.view.current.z
     const move = ev => {
+      if (ev.pointerId !== e.pointerId) return
       const dx = (ev.clientX - sx) / z, dy = (ev.clientY - sy) / z
       editItem(it.id, resize ? { w: Math.max(80, it.w + dx), h: Math.max(40, it.h + dy) } : { x: it.x + dx, y: it.y + dy })
     }
@@ -65,7 +68,7 @@ export default function CanvasBoard({ note, update, head, close }) {
         try {
           const rec = await addFile(note.id, f, f.name)
           addItem({ type: 'image', fileId: rec.id, x: x + i * 30, y: y + i * 30, w: 300, h: 220 })
-        } catch (e) { alert(e.message) }
+        } catch (e) { problem(e.message) }
       }
     }
     if (files.length) return
@@ -90,11 +93,12 @@ export default function CanvasBoard({ note, update, head, close }) {
   const items = board.items
   const byId = Object.fromEntries(items.map(i => [i.id, i]))
   const drawing = ['pen', 'write', 'highlighter', 'shape', 'eraser'].includes(t.tool)
-  const fit = () => {
+  const extent = () => {
     const b = strokesBBox(board.strokes) || { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }
     for (const i of items) { b.x0 = Math.min(b.x0, i.x); b.y0 = Math.min(b.y0, i.y); b.x1 = Math.max(b.x1, i.x + i.w); b.y1 = Math.max(b.y1, i.y + i.h) }
-    if (b.x1 > b.x0) cv.fit(b, bar.current.offsetHeight)
+    return b.x1 > b.x0 && b
   }
+  const fit = () => { const b = extent(); if (b) cv.fit(b, bar.current.offsetHeight) }
 
   return (
     <div className="cv-wrap">
@@ -143,11 +147,12 @@ export default function CanvasBoard({ note, update, head, close }) {
           })}
         </div>
         <InkLayer strokes={board.strokes} commit={s => { const add = t.tool === 'write' && s.length > board.strokes.length; h.commit(s); if (add) queue(s[s.length - 1]) }} tool={t.tool === 'write' ? 'pen' : t.tool} kind={t.tool === 'write' ? 'pen' : t.kind} color={t.color} size={t.size} eraser={t.eraser} shape={t.shape}
+          onScribble={(z, left) => { const gone = items.filter(i => covers(z.hull, i.x, i.y, i.w, i.h)).map(i => i.id); if (left !== board.strokes) h.commit(left); gone.forEach(removeItem); return left !== board.strokes || gone.length > 0 }}
           className="board-ink" toPoint={e => toWorld(e.clientX, e.clientY)} width="100%" height="100%"
           style={{ pointerEvents: drawing ? 'auto' : 'none', touchAction: 'none' }} enabled={drawing} />
       </div>
       <ZoomBar {...cv} home={() => cv.set({ x: 0, y: bar.current.offsetHeight, z: 1 })} fit={fit} />
       {status && <div className={'hint floating' + (status.bad ? ' bad' : '')}>{status.text}</div>}
-      {drawing && penState.seen && <div className="hint floating bottom">Pen draws - fingers pan</div>}
+      {cv.scrollBars}
     </div>)
 }

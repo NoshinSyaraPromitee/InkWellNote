@@ -1,5 +1,6 @@
 import { getStroke } from 'perfect-freehand'
 
+const HEX = /^#[0-9a-f]{3,8}$/i
 /* ---------- pens: [name, usual size, how the line behaves]. A stroke remembers its pen in `kind`. ---------- */
 export const PENS = {
   pen: ['Ink pen', 4, { thinning: .6, smoothing: .5, streamline: .45 }],
@@ -12,12 +13,26 @@ export const PENS = {
   highlighter: ['Highlighter', 20, { thinning: 0, smoothing: .5, streamline: .45 }]
 }
 const GRAIN = { pencil: [56, 330, .7, 1.9, .42], crayon: [88, 1500, 1, 4.2, .34] }                  // tile, grains, smallest, largest, colour between the grains
-const HEX = /^#[0-9a-f]{3,8}$/i
 export const inkAlpha = s => (s.tool === 'highlighter' ? .35 : s.kind === 'marker' ? .86 : 1)
-/** The everyday black turns light on a dark canvas, so it can always be read. Files that leave the app keep the real colour. */
-export const penColor = c => (c === '#1d1a16' || c === '#f3efe6' ? 'var(--pen,#1d1a16)' : c)
+/* On a dark canvas every ink colour turns into its negative: dark becomes light and light becomes dark, but red stays red.
+   CSS does it (--ink-a, --ink-b), so all ink changes at once with the theme. Files that leave the app keep the real colour. */
+const A = 1.06, B = -.5, base = c => (c === '#f3efe6' ? '#1d1a16' : c)
+export const penColor = (c, glow) => (HEX.test(c) ? `oklch(from ${base(c)} ${glow ? 'max(l,var(--ink-min,0))' : 'calc(var(--ink-a,0) + var(--ink-b,1)*l)'} c h)` : c)
+const lin = v => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4), gam = v => (v <= .0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - .055)
+function relight(hex, f) {                                                 // same hue, another lightness
+  const [r, g, b] = [1, 3, 5].map(i => lin(parseInt(hex.slice(i, i + 2), 16) / 255))
+  const q = [.4122214708 * r + .5363325363 * g + .0514459929 * b, .2119034982 * r + .6806995451 * g + .1073969566 * b, .0883024619 * r + .2817188376 * g + .6299787005 * b].map(Math.cbrt)
+  const L = f(.2104542553 * q[0] + .793617785 * q[1] - .0040720468 * q[2]), a = 1.9779984951 * q[0] - 2.428592205 * q[1] + .4505937099 * q[2], e = .0259040371 * q[0] + .7827717662 * q[1] - .808675766 * q[2]
+  for (let k = 1; ; k -= .05) {
+    const [l, m, s] = [L + .3963377774 * a * k + .2158037573 * e * k, L - .1055613458 * a * k - .0638541728 * e * k, L - .0894841775 * a * k - 1.291485548 * e * k].map(v => v ** 3)
+    const rgb = [4.0767416621 * l - 3.3077115913 * m + .2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s, -.0041960863 * l - .7034186147 * m + 1.707614701 * s]
+    if (k <= 0 || rgb.every(v => v > -.002 && v < 1.002)) return '#' + rgb.map(v => Math.round(255 * gam(Math.min(1, Math.max(0, v)))).toString(16).padStart(2, '0')).join('')
+  }
+}
+const clamp = v => Math.min(1, Math.max(0, v))
+export const toDark = c => relight(base(c), l => clamp(A + B * l)), fromDark = c => relight(c, l => clamp((l - A) / B))      // what a colour looks like on dark, and the ink that will look like it
 const grainy = s => GRAIN[s.kind] && HEX.test(s.color)
-export const inkFill = (s, file) => (grainy(s) ? `url(#ink-${s.kind}-${s.color.slice(1)})` : file ? s.color : penColor(s.color))
+export const inkFill = (s, file) => (grainy(s) ? `url(#ink-${s.kind}-${s.color.slice(1)})` : file ? s.color : penColor(s.color, s.tool === 'highlighter'))
 /* Pencil and crayon are filled with small grains, drawn as vectors so they stay sharp at any zoom. */
 const tiles = {}
 function tile(kind) {
@@ -98,8 +113,8 @@ export function strokesBBox(strokes) {
 }
 
 /* What is left of a stroke after rubbing a circle over it: null = not touched, otherwise the remaining pieces. */
-function cutStroke(s, x, y, r) {
-  const R = r + s.size / 4, out = p => (p[0] - x) ** 2 + (p[1] - y) ** 2 > R * R, runs = []
+function cutStroke(s, x, y, r, whole) {
+  const R = r + s.size * (whole ? .5 : .25), out = p => (p[0] - x) ** 2 + (p[1] - y) ** 2 > R * R, runs = []
   let run = out(s.pts[0]) ? [s.pts[0]] : [], hit = !run.length
   const end = () => { if (run.length > 1) runs.push(run); run = [] }
   for (let i = 1; i < s.pts.length; i++) {
@@ -116,6 +131,6 @@ function cutStroke(s, x, y, r) {
 /* Rub out at one spot. kinds: which ink may go; whole: take the full stroke, or only the part under the eraser. */
 export function eraseInk(strokes, x, y, r, { kinds, whole }) {
   let hit = false
-  const next = strokes.flatMap(s => { const left = kinds[s.tool] ? cutStroke(s, x, y, r) : null; if (!left) return [s]; hit = true; return whole ? [] : left })
+  const next = strokes.flatMap(s => { const left = kinds[s.tool] ? cutStroke(s, x, y, r, whole) : null; if (!left) return [s]; hit = true; return whole ? [] : left })
   return hit ? next : strokes
 }

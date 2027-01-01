@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Plus, Trash2, ArrowUpDown } from 'lucide-react'
 import { uid } from '../lib/db'
 import { safeUrl } from '../lib/safe'
+import { toast } from '../lib/toast'
 
 const TYPES = ['text', 'number', 'checkbox', 'date', 'select', 'url']
 
@@ -56,7 +57,7 @@ export default function TableNote({ note, update }) {
                 <select aria-label="Column type" value={c.type} onChange={e => setCol(c.id, { type: e.target.value })}>{TYPES.map(t => <option key={t}>{t}</option>)}</select>
                 {c.type === 'select' && <input aria-label="Choices, separated by commas" className="opts" placeholder="a, b, c" defaultValue={(c.options || []).join(', ')}
                   onBlur={e => setCol(c.id, { options: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} />}
-                <button aria-label={'Delete column ' + c.name} onClick={() => confirm('Delete column?') && set({ columns: columns.filter(x => x.id !== c.id) })}><Trash2 size={12} /></button>
+                <button aria-label={'Delete column ' + c.name} onClick={() => { set({ columns: columns.filter(x => x.id !== c.id) }); toast('Column deleted', () => update(n => ({ table: { ...n.table, columns: n.table.columns.toSpliced(columns.indexOf(c), 0, c) } }))) }}><Trash2 size={12} /></button>
               </div>
             </th>)}
             <th />
@@ -64,7 +65,7 @@ export default function TableNote({ note, update }) {
           <tbody>
             {view.map(r => <tr key={r.id}>
               {columns.map(c => <td key={c.id}>{cell(r, c)}</td>)}
-              <td><button aria-label="Delete row" onClick={() => set({ rows: rows.filter(x => x.id !== r.id) })}><Trash2 size={14} /></button></td>
+              <td><button aria-label="Delete row" onClick={() => { set({ rows: rows.filter(x => x.id !== r.id) }); toast('Row deleted', () => update(n => ({ table: { ...n.table, rows: n.table.rows.toSpliced(rows.indexOf(r), 0, r) } }))) }}><Trash2 size={14} /></button></td>
             </tr>)}
           </tbody>
           <tfoot><tr>

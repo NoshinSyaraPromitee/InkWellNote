@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Bell } from 'lucide-react'
 import { getNote, saveNote, today, dayOf, useVault } from '../lib/db'
 import { tap } from '../lib/tap'
-import { outLinks, collectTasks, toggleMdTask, noteText, snippet, dueWords } from '../lib/text'
+import { niceDay, outLinks, collectTasks, toggleMdTask, noteText, snippet, dueWords } from '../lib/text'
+import { toast } from '../lib/toast'
 
 /* ---------------- Graph ---------------- */
 export function GraphView({ notes, open }) {
@@ -74,25 +75,25 @@ export function TaskList({ tasks, open }) {
     </li>)}</ul>
 }
 
-export function TasksView({ notes, open }) {
+export function TasksView({ notes, open, onNew }) {
   const [showDone, setShowDone] = useState(false)
   const all = collectTasks(notes)
   const list = all.filter(t => showDone || !t.done).sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'))
   const notify = async () => {
-    if (!('Notification' in window)) return alert('Notifications not supported')
-    if ((await Notification.requestPermission()) !== 'granted') return
+    if (!('Notification' in window)) return toast('Notifications do not work in this browser')
+    if ((await Notification.requestPermission()) !== 'granted') return toast('Notifications are blocked. Allow them in your browser settings.')
     const due = all.filter(t => !t.done && t.due && t.due <= today())
-    new Notification('Inkwell', { body: due.length ? `${due.length} task(s) due today` : 'Nothing due today', icon: '/icon-192.png' })
+    new Notification(due.length ? `${due.length} task${due.length > 1 ? 's' : ''} due today` : 'Nothing due today', { body: 'Inkwell Notes', icon: '/icon-192.png' })
   }
   return (
     <div className="view-panel paper">
-      <h2>Tasks</h2>
+      <div className="row"><h2>Tasks</h2><span className="grow" /><button className="btn primary" onClick={onNew}><Plus size={16} /> New checklist</button></div>
       <div className="row">
         <label><input type="checkbox" checked={showDone} onChange={e => setShowDone(e.target.checked)} /> show completed</label>
         <button className="btn" onClick={notify}><Bell size={16} /> Remind me now</button>
       </div>
       <TaskList tasks={list} open={open} />
-      {!list.length && <p className="muted">No open tasks.</p>}
+      {!list.length && <div className="nothing"><b>{all.length ? 'All done' : 'No tasks yet'}</b><p>{all.length ? 'Every task is ticked off. Turn on \u201cshow completed\u201d to see them.' : 'Tick boxes from all your notes gather here. Start with a new checklist.'}</p></div>}
     </div>)
 }
 
@@ -104,7 +105,7 @@ export function CalendarView({ notes, open, createDaily }) {
   const start = new Date(cur); start.setDate(1 - ((cur.getDay() + 6) % 7))
   const cells = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d })
   const onDay = d => ({
-    notes: notes.filter(n => n.date === d || (!n.date && dayOf(new Date(n.created)) === d)),
+    notes: notes.filter(n => n.date === d || (!n.date && dayOf(new Date(n.updated)) === d)),
     tasks: tasks.filter(t => t.due === d)
   })
   const sel = onDay(day)
@@ -125,15 +126,16 @@ export function CalendarView({ notes, open, createDaily }) {
           </button> })}
       </div>
       <div className="day-detail">
-        <div className="row"><h3>{day}</h3><button className="btn" onClick={() => createDaily(day)}><Plus size={16} /> Daily note</button></div>
+        <div className="row"><h3>{niceDay(day)}</h3><button className="btn" onClick={() => createDaily(day)}><Plus size={16} /> Daily note</button></div>
         {sel.notes.map(n => <div key={n.id} className="link-row" {...tap(() => open(n.id))}>{n.title}</div>)}
         <TaskList tasks={sel.tasks} open={open} />
+        {!sel.notes.length && !sel.tasks.length && <div className="nothing"><b>A free day</b><p>Add a daily note, or give a task this date to see it here.</p></div>}
       </div>
     </div>)
 }
 
 /* ---------------- Search ---------------- */
-export function SearchView({ notes, q, open }) {
+export function SearchView({ notes, q, open, onNew }) {
   const { files } = useVault()
   if (!q.trim()) return <div className="view-panel paper"><h2>Search</h2><p className="muted">Type in the search box. Searches typed notes, handwriting text, PDFs, scans, boards and tables.</p></div>
   const words = q.toLowerCase().split(/\s+/).filter(Boolean)
@@ -147,6 +149,7 @@ export function SearchView({ notes, q, open }) {
   return (
     <div className="view-panel paper">
       <h2>{res.length} result{res.length === 1 ? '' : 's'} for "{q}"</h2>
+      {!res.length && <div className="nothing"><b>Nothing found</b><p>Check the spelling or try just one word. Handwriting is found only after it has been read.</p><button className="btn primary" onClick={() => onNew(q)}><Plus size={16} /> New note with this title</button></div>}
       {res.map(({ n, snip }) => <div key={n.id} className="result" {...tap(() => open(n.id))}>
         <b>{n.title}</b> <span className="type-pill">{n.type}</span><p>{snip.split(new RegExp(`(${words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi')).map((x, i) => i % 2 ? <mark key={i}>{x}</mark> : x)}</p></div>)}
     </div>)

@@ -33,7 +33,7 @@ export function collectTasks(notes) {
         const m = line.match(/^\s*[-*] \[( |x|X)\] (.*)$/)
         if (!m) return
         const due = (m[2].match(/@(\d{4}-\d{2}-\d{2})/) || [])[1] || null
-        const text = m[2].replace(/@\d{4}-\d{2}-\d{2}/, '').trim(), index = idx++
+        const text = plain(m[2].replace(/@\d{4}-\d{2}-\d{2}/, '')), index = idx++
         if (text || due) out.push({ key: n.id + ':' + index, noteId: n.id, noteTitle: n.title, kind: 'md', index, done: m[1] !== ' ', text, due })      // blank boxes from templates are not tasks
       })
     }
@@ -70,3 +70,8 @@ export function dueWords(due, now, done) {
   if (done) return date
   return days < -1 ? `Overdue by ${-days} days` : days === -1 ? 'Overdue since yesterday' : days === 0 ? 'Due today' : days === 1 ? 'Due tomorrow' : 'Due ' + date
 }
+
+/** Words without formatting marks, for titles, tasks and previews. */
+export const plain = s => s.replace(/!\[\[[^\]]*\]\]/g, '').replace(/\[\[([^\]]*)\]\]/g, '$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s*)?|\d+\.\s+)+/gm, '').replace(/\*\*|~~|`|\$\$/g, '').replace(/(^|\s)[*_](\S[^*_\n]*?)[*_](?=\s|[.,!?]|$)/gm, '$1$2').trim()
+/** 2 January 2027 */
+export const niceDay = d => new Date(d + 'T12:00').toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })

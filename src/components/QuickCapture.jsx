@@ -5,6 +5,7 @@ import { InkLayer, penState, useStrokeHistory } from './Ink'
 import { recognizeStrokes } from '../lib/ocr'
 import { quote } from '../lib/quotes'
 import Modal from './Modal'
+import LiveEditor from './LiveEditor'
 
 const RUB = { kinds: { pen: true }, whole: true, size: 28 }
 const lastWay = () => { try { return localStorage.getItem('inkwell-quick') } catch { return null } }
@@ -15,6 +16,7 @@ export default function QuickCapture({ onSave, onClose, initialChecklist }) {
   const setWay = w => { setW(w); try { localStorage.setItem('inkwell-quick', w) } catch { /* private mode */ } }
   const [strokes, setStrokes] = useState([]), { commit, undo, redo } = useStrokeHistory(strokes, setStrokes)
   const [tool, setTool] = useState('pen'), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
+  const ed = useRef(null); useEffect(() => { if (way === 'type') ed.current?.focusEnd() }, [way])
   const box = useRef(null), [pad, setPad] = useState(null)               // measured once, so turning the tablet never moves the ink
   useLayoutEffect(() => { if (way === 'write' && !pad) setPad({ w: box.current.clientWidth, h: Math.round(Math.max(240, Math.min(460, innerHeight * .48))) }) }, [way, pad])
   const full = text.replace(/- \[ \]/g, '').trim() || strokes.length
@@ -40,14 +42,7 @@ export default function QuickCapture({ onSave, onClose, initialChecklist }) {
           <span className="seg">{[['type', Type, 'Type'], ['write', PenLine, 'Write']].map(([k, I, label]) => <button key={k} className={way === k ? 'on' : ''} aria-pressed={way === k} disabled={busy} onClick={() => setWay(k)}><I size={17} /> {label}</button>)}</span>
           <button onClick={onClose} aria-label="Close"><X /></button></div>
         {way === 'type'
-          ? <textarea autoFocus aria-label="Quick note" value={text} maxLength={20000} onChange={e => setText(e.target.value)} placeholder={quote()}
-            onKeyDown={e => {
-              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSave(text, strokes, pad)
-              if (e.key === 'Enter' && !e.ctrlKey) {
-                const line = text.slice(0, e.target.selectionStart).split('\n').pop()
-                if (/^- \[ \] ./.test(line)) { e.preventDefault(); const p = e.target.selectionStart; setText(text.slice(0, p) + '\n- [ ] ' + text.slice(p)) }
-              }
-            }} />
+          ? <div className="quick-type" onKeyDownCapture={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); if (full) onSave(text, strokes, pad) } }}><LiveEditor ref={ed} value={text} onChange={setText} placeholder={quote()} /></div>
           : <div ref={box} className="quick-pad lines-bg" style={pad && { aspectRatio: `${pad.w} / ${pad.h}` }}>
             {pad && <InkLayer strokes={strokes} commit={commit} tool={tool} color="#1d1a16" size={4} width={pad.w} height={pad.h} enabled={!busy} eraser={RUB} />}
             {!strokes.length && <span>{quote()}</span>}
@@ -55,7 +50,7 @@ export default function QuickCapture({ onSave, onClose, initialChecklist }) {
         {msg && <p className="quick-msg" role="status">{msg}</p>}
         <div className="row">
           {way === 'type'
-            ? <button className="btn" onClick={() => setText(t => t + (t && !t.endsWith('\n') ? '\n' : '') + '- [ ] ')}><ListChecks size={16} /> Checklist item</button>
+            ? <button className="btn" onClick={() => ed.current.task()}><ListChecks size={16} /> Checklist item</button>
             : <>
               <span className="seg"><button className={tool === 'pen' ? 'on' : ''} onClick={() => setTool('pen')} title="Pen"><Pen size={18} /></button><button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} title="Eraser"><Eraser size={18} /></button></span>
               <button onClick={undo} disabled={busy} title="Undo"><Undo2 size={19} /></button><button onClick={redo} disabled={busy} title="Redo"><Redo2 size={19} /></button>

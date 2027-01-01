@@ -18,10 +18,10 @@ function resample(pts, n) {
   return out
 }
 /* Keeps only the corners (Douglas-Peucker). */
-function corners(p, eps) {
+export function simplify(p, eps) {
   let far = 0, at = 0
   for (let i = 1; i < p.length - 1; i++) { const d = toSeg(p[i], p[0], p.at(-1)); if (d > far) { far = d; at = i } }
-  return far <= eps ? [p[0], p.at(-1)] : [...corners(p.slice(0, at + 1), eps).slice(0, -1), ...corners(p.slice(at), eps)]
+  return far <= eps ? [p[0], p.at(-1)] : [...simplify(p.slice(0, at + 1), eps).slice(0, -1), ...simplify(p.slice(at), eps)]
 }
 const turnAt = (a, b, c) => { const t = abs(atan2(b[1] - a[1], b[0] - a[0]) - atan2(c[1] - b[1], c[0] - b[0])); return min(t, TAU - t) }
 const flat = a => { const q = PI / 2, near = Math.round(a / q) * q; return abs(a - near) < .16 ? near : a }                  // almost level or upright becomes exactly that
@@ -31,7 +31,7 @@ const ring = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n * TAU))
 function polygon(p, size, n) {
   const c = [mean(p.map(q => q[0])), mean(p.map(q => q[1]))], i = p.reduce((b, q, k) => dist(q, c) > dist(p[b], c) ? k : b, 0)
   const loop = [...p.slice(i), ...p.slice(0, i)], area = (a, b, d) => abs((b[0] - a[0]) * (d[1] - a[1]) - (d[0] - a[0]) * (b[1] - a[1]))
-  let v = corners([...loop, loop[0]], size * .04).slice(0, -1).map(q => loop.indexOf(q))
+  let v = simplify([...loop, loop[0]], size * .04).slice(0, -1).map(q => loop.indexOf(q))
   while (v.length > n) { let k = 0, least = Infinity; v.forEach((_, j) => { const a = area(loop[v.at(j - 1)], loop[v[j]], loop[v[(j + 1) % v.length]]); if (a < least) { least = a; k = j } }); v.splice(k, 1) }
   if (v.length < n) return null
   const sides = v.map((a, j) => {                                          // a straight line through the middle part of every side
@@ -59,7 +59,7 @@ export function nearestShape(raw) {
     }
     const tip = p.reduce((m, q) => dist(q, a) > dist(m, a) ? q : m, a), k = p.indexOf(tip), shaft = dist(a, tip), head = p.slice(k)
     if (k < 90 && k > 30 && pathLength(p.slice(0, k + 1)) < shaft * 1.15 && pathLength(head) > shaft * .25 && head.every(q => dist(q, tip) < shaft * .5) && max(...head.map(q => toSeg(q, a, tip))) > shaft * .05) return polyPoints.arrow(a, tip)
-    const v = corners(p, size * .075), err = mean(p.map(q => min(...v.slice(1).map((c, i) => toSeg(q, v[i], c)))))
+    const v = simplify(p, size * .075), err = mean(p.map(q => min(...v.slice(1).map((c, i) => toSeg(q, v[i], c)))))
     return v.length < 7 && err < size * (v.length > 3 ? .013 : .021) && v.slice(1, -1).every((c, i) => turnAt(v[i], c, v[i + 2]) > .7) ? polyPoints(...v) : null
   }
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { Plus, Trash2, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { uid } from '../lib/db'
+import { toast } from '../lib/toast'
 
 export default function Kanban({ note, update }) {
   const cols = note.kanban.columns
@@ -26,7 +27,7 @@ export default function Kanban({ note, update }) {
           <div className="kcol-head">
             <input aria-label="Column name" value={c.title} onChange={e => editCol(ci, { title: e.target.value })} />
             <span className="count">{c.cards.length}</span>
-            <button aria-label={'Delete column ' + c.title} onClick={() => confirm('Delete column?') && set(cols.filter((_, i) => i !== ci))}><X size={14} /></button>
+            <button aria-label={'Delete column ' + c.title} onClick={() => { set(cols.filter((_, i) => i !== ci)); toast('Column deleted', () => update(n => ({ kanban: { columns: n.kanban.columns.toSpliced(ci, 0, c) } }))) }}><X size={14} /></button>
           </div>
           {c.cards.map(k => (
             <div key={k.id} className="kcard paper-card" draggable onDragStart={() => setDrag({ ci, id: k.id })}
@@ -36,7 +37,7 @@ export default function Kanban({ note, update }) {
                 <input type="date" aria-label="Due date" value={k.due || ''} onChange={e => editCard(ci, k.id, { due: e.target.value })} />
                 <button aria-label="Move card left" onClick={() => moveCard(ci, k.id, ci - 1)}><ChevronLeft size={14} /></button>
                 <button aria-label="Move card right" onClick={() => moveCard(ci, k.id, ci + 1)}><ChevronRight size={14} /></button>
-                <button aria-label="Delete card" onClick={() => editCol(ci, { cards: c.cards.filter(x => x.id !== k.id) })}><Trash2 size={14} /></button>
+                <button aria-label="Delete card" onClick={() => { editCol(ci, { cards: c.cards.filter(x => x.id !== k.id) }); toast('Card deleted', () => update(n => ({ kanban: { columns: n.kanban.columns.map(x => x.id === c.id ? { ...x, cards: x.cards.toSpliced(c.cards.indexOf(k), 0, k) } : x) } }))) }}><Trash2 size={14} /></button>
               </div>
             </div>))}
           <button className="add-card" onClick={() => editCol(ci, { cards: [...c.cards, { id: uid(), text: '' }] })}><Plus size={14} /> Add card</button>

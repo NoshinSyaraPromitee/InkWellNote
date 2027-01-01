@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Star, StarOff, Share2, Trash2, Download, Globe, CalendarDays, ArchiveRestore, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, Star, StarOff, Share2, Trash2, Download, Globe, CalendarDays, ArchiveRestore, SlidersHorizontal, Sun, Moon } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { getNote, saveNote, deleteNote, trashNote, restoreNote } from '../lib/db'
+import { patchNote, dayOf, getNote, saveNote, deleteNote, trashNote, restoreNote } from '../lib/db'
 import { backlinks } from '../lib/text'
 import { tap } from '../lib/tap'
-import { cleanTag } from '../lib/safe'
+import { cleanTag, cleanTitle } from '../lib/safe'
 import { strokesToSvg } from './Ink'
 import { publishHtml } from '../lib/markdown'
 import { PaperDecor } from './Decor'
@@ -13,6 +13,7 @@ import CanvasBoard from './CanvasBoard'
 import Kanban from './Kanban'
 import TableNote from './TableNote'
 import PdfNote from './PdfNote'
+import { toast } from '../lib/toast'
 
 function TagEditor({ tags, onChange }) {
   const [v, setV] = useState('')
@@ -40,33 +41,37 @@ function asMarkdown(n) {
   return [n.body || '', ...[...(n.boxes || [])].sort((a, b) => a.y - b.y).map(b => b.text)].filter(Boolean).join('\n\n') || n.ocrText || ''             // a page of only handwriting shares what was read from it
 }
 
-export default function NoteView({ id, notes, notebooks, theme, close, openTitle, open }) {
+export default function NoteView({ mode, setMode, id, notes, notebooks, theme, close, openTitle, open }) {
   const [note, setNote] = useState(() => getNote(id)), [info, setInfo] = useState(false)
   const timer = useRef(), latest = useRef(note)
   useEffect(() => {
-    const now = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; latest.current && saveNote(latest.current) } }
+    const now = () => { if (timer.current) { clearTimeout(timer.current); timer.current = null; latest.current && saveNote(latest.current, latest.current.updated) } }
     addEventListener('inkwell-flush', now) // fired right before the app locks
     return () => { removeEventListener('inkwell-flush', now); now() }
   }, [])
   useEffect(() => {                                                       // changed elsewhere (another window, or a title read from handwriting): show it, unless an edit here is waiting to be saved
     const n = getNote(id); if (n && !timer.current && n.updated > (latest.current?.updated || 0)) { latest.current = n; setNote(n) }
   }, [notes, id])
-  const update = p => setNote(n => {
+  const here = useRef(true); useEffect(() => { here.current = true; return () => { here.current = false } }, [])
+  const edit = p => setNote(n => {
     const next = { ...n, ...(typeof p === 'function' ? p(n) : p) }
+    if (!next.board || ['items', 'strokes', 'edges'].some(k => next.board[k] !== n.board[k]) || next.board === n.board) next.updated = Date.now()      // moving around a board is not a change
     latest.current = next
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => { saveNote(latest.current); timer.current = null }, 400)
+    timer.current = setTimeout(() => { saveNote(latest.current, latest.current.updated); timer.current = null }, 400)
     return next
   })
+  const update = p => { const n = here.current || getNote(id); if (n) here.current ? edit(p) : patchNote(id, typeof p === 'function' ? p(n) : p) }      // Undo can be tapped after the note was closed
   const bl = useMemo(() => note ? backlinks(note, notes) : [], [note?.title, notes]) // eslint-disable-line -- reads every note, so not on every pen stroke
-  if (!note) return <div className="hint">This note no longer exists.</div>
-  const md = asMarkdown(note)
+  const gone = !note; useEffect(() => { if (gone) close() }, [gone]) // eslint-disable-line -- deleted in another window: go back instead of showing an empty page
+  if (gone) return null
+  const md = asMarkdown(note), date = note.date || dayOf(new Date(note.updated))
   const share = async () => {
     const text = `# ${note.title}\n\n${md}`
     try {
       if (navigator.canShare?.({ files: [new File([text], 'n.md')] })) await navigator.share({ title: note.title, files: [new File([text], safeName(note.title) + '.md', { type: 'text/markdown' })] })
       else if (navigator.share) await navigator.share({ title: note.title, text })
-      else { await navigator.clipboard.writeText(text); alert('Copied as Markdown') }
+      else { await navigator.clipboard.writeText(text); toast('Copied') }
     } catch (e) { /* cancelled */ }
   }
   const publish = () => download(note.title + '.html', new Blob([publishHtml(note.title, md, strokesToSvg(note.ink?.strokes || note.board?.strokes || []))], { type: 'text/html' }))
@@ -75,8 +80,10 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
   const head = <>
         <div className="note-head">
           <button className="icon" onClick={close} title="Back"><ArrowLeft /></button>
-          <input className="title" aria-label="Note title" value={note.title} maxLength={300} onChange={e => update({ title: e.target.value })} />
+          <input className="title" aria-label="Note title" value={note.title} maxLength={300} onChange={e => update({ title: cleanTitle(e.target.value) })} />
+          {full && <button className="note-day" onClick={() => setInfo(!info)} title="Date">{new Date(date + 'T12:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</button>}
           <div className="note-actions">
+            {full && <button className="icon" onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')} title={mode === 'dark' ? 'Light mode' : 'Dark mode'}>{mode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>}
             {full && <button className={'icon' + (info ? ' on' : '')} aria-expanded={info} onClick={() => setInfo(!info)} title="Folder, date and tags"><SlidersHorizontal size={18} /></button>}
             <button className="icon" onClick={() => update({ pinned: note.pinned ? 0 : 1 })} title="Pin / star">{note.pinned ? <StarOff size={18} /> : <Star size={18} />}</button>
             <button className="icon" onClick={share} title="Share"><Share2 size={18} /></button>
@@ -85,7 +92,7 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
             <button className="icon" onClick={async () => {
               clearTimeout(timer.current); timer.current = null
               if (note.trashed) { if (!confirm('Delete forever? This cannot be undone.')) return; latest.current = null; await deleteNote(note.id) }
-              else { await saveNote(latest.current); latest.current = null; await trashNote(note.id) }
+              else { await saveNote(latest.current); latest.current = null; await trashNote(note.id); toast('Moved to trash', () => restoreNote(note.id)) }
               close()
             }} title={note.trashed ? 'Delete forever' : 'Move to trash'}><Trash2 size={18} /></button>
           </div>
@@ -98,7 +105,7 @@ export default function NoteView({ id, notes, notebooks, theme, close, openTitle
             <option value="">No folder</option>
             {notebooks.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
           </select>
-          <label className="date"><CalendarDays size={14} /><input type="date" aria-label="Date" value={note.date || ''} onChange={e => update({ date: e.target.value || null })} /></label>
+          <label className="date" title="Follows the last day you changed this note. Pick a day to fix it, clear it to make it automatic again."><CalendarDays size={14} /><input type="date" aria-label="Date" value={date} onChange={e => update({ date: e.target.value || null })} />{!note.date && <small>auto</small>}</label>
           <TagEditor tags={note.tags || []} onChange={tags => update({ tags })} />
         </div>
         {full && bl.length > 0 && <div className="backlinks">
