@@ -202,7 +202,33 @@ function wrap(view, before, after = before, ph = '') {
   view.dispatch({ changes: { from, to, insert: before + text + after }, selection: { anchor: from + before.length, head: from + before.length + text.length } })
   return true
 }
-const PREFIX = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> )?/
+const PREFIX = /^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> )?/, TASK = /^\s*[-*+] \[[ xX]\] /
+const textStart = l => { const m = l.text.match(PREFIX); return m[2] ? l.from + m[0].length : l.from }      // where the words begin, after a tick box, bullet or heading mark
+/* The cursor never stands in front of a tick box or a hidden mark: words typed there would break it. */
+const behindMarks = EditorState.transactionFilter.of(tr => {
+  if (!tr.selection && !tr.docChanged) return tr
+  const r = tr.newSelection.main, at = r.empty ? textStart(tr.newDoc.lineAt(r.head)) : 0
+  return r.head < at && r.empty ? [tr, { selection: { anchor: at }, sequential: true }] : tr
+})
+const stepBack = view => {                        // Left arrow at the first word: on to the line above
+  const r = view.state.selection.main, l = view.state.doc.lineAt(r.head)
+  if (!r.empty || l.number === 1 || r.head === l.from || r.head !== textStart(l)) return false
+  view.dispatch({ selection: { anchor: l.from - 1 }, scrollIntoView: true }); return true
+}
+const joinNext = view => {                        // Delete at the end of a line pulls up the next line's words, not its mark
+  const r = view.state.selection.main, l = view.state.doc.lineAt(r.head)
+  if (!r.empty || r.head !== l.to || l.number === view.state.doc.lines) return false
+  const to = textStart(view.state.doc.line(l.number + 1)); if (to === l.to + 1 || !l.length) return false
+  view.dispatch({ changes: { from: l.to, to } }); return true
+}
+/** The Checklist button only ever adds: this line gets a box, or, if it has one, a new box opens below. Backspace removes one. */
+const addTask = view => {
+  const { state } = view, r = state.selection.main, l = state.doc.lineAt(r.head)
+  if (!r.empty || !TASK.test(l.text)) return linePrefix(view, '- [ ] ')
+  if (l.to === textStart(l)) return true                    // an empty box is already waiting
+  const ins = '\n' + l.text.match(/^\s*/)[0] + '- [ ] '
+  view.dispatch({ changes: { from: l.to, insert: ins }, selection: { anchor: l.to + ins.length }, scrollIntoView: true }); return true
+}
 function linePrefix(view, prefix) {
   const { state } = view, changes = []
   const seen = new Set()
@@ -247,7 +273,7 @@ const continueList = view => {                     // Enter inside a list starts
   const l = state.doc.lineAt(r.head)
   const m = l.text.match(/^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)\. |> )(.*)$/)
   if (!m || r.head < l.from + m[1].length + m[2].length) return false
-  if (!m[4].trim()) { view.dispatch({ changes: { from: l.from, to: l.to, insert: '' } }); return true }   // empty item ends the list
+  if (!m[4].trim() && !TASK.test(l.text)) { view.dispatch({ changes: { from: l.from, to: l.to, insert: '' } }); return true }   // an empty bullet ends the list; a tick box always stays, and Enter gives one more
   let next = m[2]
   if (/\[[xX]\]/.test(next)) next = next.replace(/\[[xX]\]/, '[ ]')
   if (m[3]) next = (+m[3] + 1) + '. '
@@ -264,9 +290,16 @@ const theme = EditorView.theme({
   '.cm-cursor': { borderLeftColor: 'var(--accent)', borderLeftWidth: '2px' }
 })
 
-const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, placeholder, onDropFiles, onPasteFiles, onDropLink, onCaret }, ref) {
+/* Undo belongs to the page (typing and drawing in one list), so the editor only passes it on. */
+const outside = cb => {
+  const undo = () => { cb.current.onUndo(); return true }, redo = () => { cb.current.onRedo(); return true }
+  return [keymap.of([{ key: 'Mod-z', run: undo, shift: redo, preventDefault: true }, { key: 'Mod-y', run: redo, preventDefault: true }]),
+    EditorView.domEventHandlers({ beforeinput: e => { const f = { historyUndo: undo, historyRedo: redo }[e.inputType]; if (!f) return false; e.preventDefault(); return f() } })]
+}
+
+const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, placeholder, onDropFiles, onPasteFiles, onDropLink, onCaret, onUndo, onRedo }, ref) {
   const host = useRef(null), view = useRef(null), cb = useRef({})
-  cb.current = { onChange, onDropFiles, onPasteFiles, onDropLink, onCaret }
+  cb.current = { onChange, onDropFiles, onPasteFiles, onDropLink, onCaret, onUndo, onRedo }
 
   useEffect(() => {
     const v = new EditorView({
@@ -274,14 +307,16 @@ const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, plac
       state: EditorState.create({
         doc: value || '',
         extensions: [
-          history(), EditorView.lineWrapping, theme,
-          markdown({ base: markdownLanguage }),
+          onUndo ? outside(cb) : history(), EditorView.lineWrapping, theme,
+          markdown({ base: markdownLanguage, addKeymap: false }),      // its own Enter and Backspace rules took tick boxes away
           filesField, focusField, blocks, livePlugin,
           EditorView.focusChangeEffect.of((_, focusing) => focusEffect.of(focusing)),
-          cmPlaceholder(placeholder || ''), EditorView.inputHandler.of(besidePicture),
+          cmPlaceholder(placeholder || ''), EditorView.inputHandler.of(besidePicture), behindMarks,
           keymap.of([
             { key: 'Enter', run: continueList },
             { key: 'Backspace', run: eraseMark },
+            { key: 'Delete', run: joinNext },
+            { key: 'ArrowLeft', run: stepBack },
             { key: 'Mod-b', run: v => wrap(v, '**', '**', 'bold') },
             { key: 'Mod-i', run: v => wrap(v, '*', '*', 'italic') },
             ...defaultKeymap, ...historyKeymap, indentWithTab
@@ -319,15 +354,17 @@ const LiveEditor = forwardRef(function LiveEditor({ value, onChange, files, plac
     if (!v) return
     const cur = v.state.doc.toString(), next = value || ''
     if (cur !== next) {
-      const head = Math.min(v.state.selection.main.head, next.length)
-      v.dispatch({ changes: { from: 0, to: cur.length, insert: next }, selection: { anchor: head } })
+      let a = 0, b = 0; const most = Math.min(cur.length, next.length)                                   // only the part that differs, so the cursor and the rest stay where they are
+      while (a < most && cur[a] === next[a]) a++
+      while (b < most - a && cur[cur.length - 1 - b] === next[next.length - 1 - b]) b++
+      v.dispatch({ changes: { from: a, to: cur.length - b, insert: next.slice(a, next.length - b) } })
     }
   }, [value])
   useEffect(() => { view.current?.dispatch({ effects: setFiles.of(files || {}) }) }, [files])
 
   useImperativeHandle(ref, () => ({
     wrap: (b, a, ph) => { const v = view.current; wrap(v, b, a, ph); v.focus() },
-    line: prefix => { const v = view.current; linePrefix(v, prefix); v.focus() },
+    line: prefix => { const v = view.current; prefix === '- [ ] ' ? addTask(v) : linePrefix(v, prefix); v.focus() },
     insert: text => {
       const v = view.current, { from, to } = v.state.selection.main
       v.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length } }); v.focus()

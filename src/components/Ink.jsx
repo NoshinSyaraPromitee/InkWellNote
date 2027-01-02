@@ -1,5 +1,6 @@
-import React, { memo, useMemo, useRef, useState, useCallback } from 'react'
-import { Pointer, Pen, PenLine, PenTool, Pencil, Baseline, Brush, Paintbrush, Highlighter, Eraser, Undo2, Redo2, Hand, Lasso, TextCursorInput, WandSparkles, Shapes, Sparkles, Slash, MoveUpRight, Square, Circle, Triangle } from 'lucide-react'
+import React, { memo, useMemo, useRef, useState } from 'react'
+import { Pointer, Pen, PenLine, PenTool, Pencil, Baseline, Brush, Paintbrush, Highlighter, Eraser, Hand, Lasso, TextCursorInput, WandSparkles, Shapes, Sparkles, Slash, MoveUpRight, Square, Circle, Triangle } from 'lucide-react'
+import { useHistory } from '../lib/useHistory'
 import { PENS, inkAlpha, inkDefs, inkFill, penColor, strokePath, strokePathOnce, eraseInk, shapePoints, strokesBBox } from '../lib/ink'
 import { nearestShape } from '../lib/shapes'
 import { scribble, scrub } from '../lib/scribble'
@@ -15,11 +16,9 @@ export const penState = {
 export const fingerDraws = () => (penState.finger ? penState.finger === 'on' : !(penState.seen || penState.only))
 
 export function useStrokeHistory(strokes, onChange) {
-  const past = useRef([]), future = useRef([])
-  const commit = useCallback(next => { past.current.push(strokes); future.current = []; onChange(next) }, [strokes, onChange])
-  const undo = () => { if (!past.current.length) return; future.current.push(strokes); onChange(past.current.pop()) }
-  const redo = () => { if (!future.current.length) return; past.current.push(strokes); onChange(future.current.pop()) }
-  return { commit, undo, redo }
+  const h = useHistory(strokes, onChange)
+  h.commit = next => { h.remember(); onChange(next) }
+  return h
 }
 
 const SHAPES = [['auto', Sparkles, 'Any shape'], ['line', Slash, 'Line'], ['arrow', MoveUpRight, 'Arrow'], ['rect', Square, 'Rectangle'], ['ellipse', Circle, 'Circle'], ['triangle', Triangle, 'Triangle']]
@@ -59,7 +58,7 @@ export function ToolOptions({ tool, kind, setKind, color, setColor, size, setSiz
 }
 const k60 = kind => (['marker', 'brush', 'crayon', 'highlighter'].includes(kind) ? 90 : 40)
 
-export function InkToolbar({ tools = ['select', 'pen', 'shape', 'eraser'], before, children, onUndo, onRedo, onTool, ...t }) {
+export function InkToolbar({ tools = ['select', 'pen', 'shape', 'eraser'], before, children, onTool, ...t }) {
   const { tool, setTool, kind, setKind } = t, [, redraw] = useState(0), finger = fingerDraws()
   return (<>
     <div className="ink-toolbar">
@@ -67,9 +66,6 @@ export function InkToolbar({ tools = ['select', 'pen', 'shape', 'eraser'], befor
       {tools.map(k => { const on = tool === k || (k === 'pen' && tool === 'highlighter'), [Base, title] = TOOLS[k], I = k === 'pen' ? PEN_ICON[kind] : Base
         return <button key={k} className={on ? 'on' : ''} aria-pressed={on} title={title} onClick={() => { k === 'pen' ? setKind(kind) : setTool(k); onTool?.(k) }}><I size={18} /></button> })}
       {navigator.maxTouchPoints > 0 && <button className="finger" aria-pressed={finger} title={finger ? 'Fingers draw. Tap so fingers only move the page' : 'Fingers move the page. Tap to draw with a finger'} onClick={() => { const on = !fingerDraws(); penState.finger = on ? 'on' : 'off'; write('inkwell-finger', penState.finger); redraw(n => n + 1) }}><Pointer size={18} />{!finger && <Slash size={22} />}</button>}
-      <span className="sep" />
-      <button onClick={onUndo} title="Undo"><Undo2 size={18} /></button>
-      <button onClick={onRedo} title="Redo"><Redo2 size={18} /></button>
       {children}
     </div>
     <ToolOptions {...t} />

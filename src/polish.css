@@ -156,3 +156,9 @@ mark{background:color-mix(in srgb,var(--accent) 24%,transparent);color:inherit;f
 @media (max-width:900px){.toasts{right:50%;translate:50% 0;bottom:104px;align-items:center;width:max-content}}
 body:has(.toast) .pop-score{bottom:166px}
 @media (prefers-reduced-motion:reduce){.toast,.toast b{animation:none}}
+
+/* undo and redo: always in the same corner */
+.cv-undo{position:absolute;z-index:7;left:12px;bottom:12px;display:flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:99px;background:var(--toolbar-bg);color:var(--ink);box-shadow:0 1px 2px rgb(var(--shade,20 16 24)/.1),0 8px 24px rgb(var(--shade,20 16 24)/.14)}
+.cv-undo button{display:grid;place-items:center;width:46px;height:44px;border-radius:99px}.cv-undo button:hover{background:var(--hover)}.cv-undo [aria-disabled=true]{opacity:.38;cursor:default}.cv-undo [aria-disabled=true]:hover{background:none}
+.cv-bar.h{margin-bottom:-2px}
+.pdf-note .cv-undo{position:sticky;left:0;bottom:12px;width:max-content;margin-top:12px}

@@ -16,7 +16,8 @@ import { useFileUrls, useRecorder, useDictation } from './Media'
 import { eraserTargets, touched, rubOut } from '../lib/textEraser'
 import { InkLayer, InkToolbar, penState, useInkTools, strokesToSvg } from './Ink'
 import { useInfinite, fingerPans } from './useInfinite'
-import CanvasTop, { ZoomBar } from './CanvasTop'
+import { useHistory } from '../lib/useHistory'
+import CanvasTop, { UndoBar, ZoomBar } from './CanvasTop'
 import { nearestShape } from '../lib/shapes'
 import { quote } from '../lib/quotes'
 import { useWriting } from './useWriting'
@@ -102,13 +103,15 @@ export default function DocEditor({ note, update, openTitle, head, close }) {
   }
   const fit = () => cv.fit(extent(), bar.current.offsetHeight)
 
-  /* ---------- one history for ink and text boxes ---------- */
-  const past = useRef([]), future = useRef([]), now = useRef({}); now.current = { strokes, boxes }
+  /* ---------- one history for typed text, ink, text boxes and pictures ---------- */
+  const body = note.body || '', seen = useRef(body)
   const apply = (s, b, body) => update(n => ({ ...(body === undefined ? {} : { body }), ink: { ...n.ink, strokes: s, paper: n.ink?.paper || paper, w: n.ink?.w || Math.round(W) }, boxes: b }))
-  const snap = withBody => (withBody ? { ...now.current, body: note.body || '' } : now.current)                 // the typed text is remembered only when the eraser changed it
-  const commit = (s = now.current.strokes, b = now.current.boxes, body) => { past.current.push(snap(body !== undefined)); if (past.current.length > 60) past.current.shift(); future.current = []; now.current = { strokes: s, boxes: b }; apply(s, b, body) }
-  const travel = (from, to) => { if (!from.current.length) return; const p = from.current.pop(); to.current.push(snap(p.body !== undefined)); now.current = { strokes: p.strokes, boxes: p.boxes }; apply(p.strokes, p.boxes, p.body); setPicked(null) }
-  const changeBox = (id, p) => { const b = now.current.boxes.map(x => (x.id === id ? { ...x, ...p } : x)); now.current = { ...now.current, boxes: b }; apply(now.current.strokes, b) }
+  const now = useRef({}); now.current = { strokes, boxes, body }
+  const h = useHistory(now.current, p => { now.current = p; seen.current = p.body; apply(p.strokes, p.boxes, p.body); setPicked(null) })
+  useEffect(() => { if (body === seen.current) return; h.remember('type', body.length, { ...now.current, body: seen.current }); seen.current = body; h.redraw() }, [body]) // eslint-disable-line -- typed, dictated, scanned or ticked: every way the text can change
+  const set = p => { now.current = h.now = { ...now.current, ...p } }
+  const commit = (s = now.current.strokes, b = now.current.boxes, text) => { h.remember(); set({ strokes: s, boxes: b, ...(text === undefined ? {} : { body: seen.current = text }) }); apply(s, b, text) }
+  const changeBox = (id, p) => { const b = now.current.boxes.map(x => (x.id === id ? { ...x, ...p } : x)); set({ boxes: b }); apply(now.current.strokes, b) }
   const removeBox = id => { setEditing(null); if (now.current.boxes.some(b => b.id === id)) commit(undefined, now.current.boxes.filter(b => b.id !== id)) }
   const [editing, setEditing] = useState(null)
 
@@ -178,12 +181,12 @@ export default function DocEditor({ note, update, openTitle, head, close }) {
   const dragPicked = e => {
     if (e.target.closest('button')) return
     e.preventDefault(); e.stopPropagation()
-    const [x0, y0] = point(e), from = picked, base = now.current; past.current.push(base); future.current = []
+    const [x0, y0] = point(e), from = picked, base = now.current; h.remember()
     const move = ev => {
       if (ev.pointerId !== e.pointerId) return
       const [x, y] = point(ev), dx = x - x0, dy = y - y0
       const s = from.strokes.map(q => ({ ...q, pts: q.pts.map(p => [p[0] + dx, p[1] + dy, p[2]]) })), b = from.boxes.map(q => ({ ...q, x: q.x + dx, y: q.y + dy }))
-      now.current = { strokes: base.strokes.map(q => { const i = from.strokes.indexOf(q); return i < 0 ? q : s[i] }), boxes: base.boxes.map(q => { const i = from.boxes.indexOf(q); return i < 0 ? q : b[i] }) }
+      set({ strokes: base.strokes.map(q => { const i = from.strokes.indexOf(q); return i < 0 ? q : s[i] }), boxes: base.boxes.map(q => { const i = from.boxes.indexOf(q); return i < 0 ? q : b[i] }) })
       apply(now.current.strokes, now.current.boxes); setPicked({ strokes: s, boxes: b })
     }
     const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
@@ -222,7 +225,7 @@ export default function DocEditor({ note, update, openTitle, head, close }) {
   return (
     <div className="cv-wrap doc-editor">
       <CanvasTop head={head} close={close} barRef={bar}>
-        {draw ? <InkToolbar {...t} withText tools={['select', 'pen', 'write', 'shape', 'eraser', 'lasso', 'box']} before={<>{modes}<span className="sep" /></>} onTool={() => { setPicked(null); setEditing(null) }} onUndo={() => travel(past, future)} onRedo={() => travel(future, past)}>
+        {draw ? <InkToolbar {...t} withText tools={['select', 'pen', 'write', 'shape', 'eraser', 'lasso', 'box']} before={<>{modes}<span className="sep" /></>} onTool={() => { setPicked(null); setEditing(null) }}>
           {picButton}
           <select value={paper} onChange={e => update(n => ({ ink: { strokes: [], ...n.ink, paper: e.target.value } }))} title="Paper">{PAPERS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           {strokes.length > 0 && <button onClick={exportSvg} title="Save the drawing as an image (SVG)"><FileDown size={18} /></button>}
@@ -243,9 +246,9 @@ export default function DocEditor({ note, update, openTitle, head, close }) {
         onDragOver={e => draw && e.preventDefault()} onDrop={e => { if (!draw) return; e.preventDefault(); addPictures(e.dataTransfer.files, point(e)) }}>
         <div ref={inner} data-world="" className={'world page-in' + (draw ? ' drawing' + (tool === 'select' ? ' hand' : '') : '')} style={{ width: W }}>
           {mode !== 'read' ? <LiveEditor ref={ed} value={note.body || ''} files={fileUrls} placeholder={draw ? '' : quote()}
-            onChange={body => update({ body })} onCaret={r => cv.reveal(r, bar.current.offsetHeight + 12)} onDropFiles={onFiles} onPasteFiles={onFiles} onDropLink={(url, x) => insert(`[${mdText(x && x !== url ? x : url).slice(0, 200)}](${url})`)} />
+            onUndo={h.undo} onRedo={h.redo} onChange={body => update({ body })} onCaret={r => cv.reveal(r, bar.current.offsetHeight + 12)} onDropFiles={onFiles} onPasteFiles={onFiles} onDropLink={(url, x) => insert(`[${mdText(x && x !== url ? x : url).slice(0, 200)}](${url})`)} />
             : <Preview body={note.body} fileUrls={fileUrls} onWiki={openTitle} onToggleTask={i => update({ body: toggleMdTask(note.body, i) })} />}
-          {boxes.map(b => b.img ? <Picture key={b.id} box={b} scale={view} file={fileUrls[b.img]} on={editing === b.id && mode !== 'read'} select={() => mode !== 'read' && setEditing(b.id)} begin={() => { past.current.push(now.current); future.current = [] }} change={p => changeBox(b.id, p)} remove={() => removeBox(b.id)} /> : <TextBox key={b.id} box={b} scale={view} editing={editing === b.id} setEditing={setEditing} locked={mode === 'read'} change={p => changeBox(b.id, p)} remove={() => removeBox(b.id)} />)}
+          {boxes.map(b => b.img ? <Picture key={b.id} box={b} scale={view} file={fileUrls[b.img]} on={editing === b.id && mode !== 'read'} select={() => mode !== 'read' && setEditing(b.id)} begin={() => h.remember()} change={p => changeBox(b.id, p)} remove={() => removeBox(b.id)} /> : <TextBox key={b.id} box={b} scale={view} editing={editing === b.id} setEditing={setEditing} locked={mode === 'read'} change={p => { h.remember('box' + b.id + Object.keys(p), p.text?.length); changeBox(b.id, p) }} remove={() => removeBox(b.id)} />)}
         </div>
         <InkLayer className="page-ink" strokes={strokes} commit={s => { const add = tool === 'write' && s.length > strokes.length; commit(s); if (add) queue(s[s.length - 1]) }} tool={tool === 'write' ? 'pen' : tool} kind={tool === 'write' ? 'pen' : t.kind} color={color} size={size}
           width="100%" height="100%" toPoint={point} enabled={draw && INKS.includes(tool)} eraser={t.eraser} shape={t.shape} onErase={onErase} onEraseEnd={onEraseEnd} onScribble={onScribble} style={{ touchAction: 'none', pointerEvents: draw && INKS.includes(tool) ? 'auto' : 'none' }} />
@@ -263,6 +266,7 @@ export default function DocEditor({ note, update, openTitle, head, close }) {
         </div>
       </div>
       {cv.scrollBars}
+      <UndoBar h={h} />
       <ZoomBar {...cv} home={home} fit={fit} />
     </div>)
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { getFileBytes } from '../lib/db'
 import { openPdf } from '../lib/pdf'
+import { UndoBar } from './CanvasTop'
 import { InkLayer, InkToolbar, useInkTools, useStrokeHistory } from './Ink'
 
 const W = 1000
@@ -50,12 +51,13 @@ export default function PdfNote({ note, update }) {
   }, [note.pdf.fileId])
   return (
     <div className="pdf-note">
-      <div className="tool-dock"><InkToolbar {...t} onUndo={h.undo} onRedo={h.redo} /></div>
+      <div className="tool-dock"><InkToolbar {...t} /></div>
       {err && <div className="hint">{err}</div>}
       {!doc && !err && <div className="hint">Opening PDF...</div>}
       <div className="pdf-pages">
         {doc && Array.from({ length: doc.numPages }, (_, i) =>
           <Page key={i} doc={doc} num={i + 1} t={t} strokes={ann[i + 1] || []} commit={s => h.commit({ ...ann, [i + 1]: s })} />)}
       </div>
+      <UndoBar h={h} />
     </div>)
 }

@@ -14,7 +14,7 @@ export default function QuickCapture({ onSave, onClose, initialChecklist }) {
   const [text, setText] = useState(initialChecklist ? '- [ ] ' : '')
   const [way, setW] = useState(() => initialChecklist ? 'type' : lastWay() || (penState.seen ? 'write' : 'type'))
   const setWay = w => { setW(w); try { localStorage.setItem('inkwell-quick', w) } catch { /* private mode */ } }
-  const [strokes, setStrokes] = useState([]), { commit, undo, redo } = useStrokeHistory(strokes, setStrokes)
+  const [strokes, setStrokes] = useState([]), { commit, undo, redo, canUndo, canRedo } = useStrokeHistory(strokes, setStrokes)
   const [tool, setTool] = useState('pen'), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
   const ed = useRef(null); useEffect(() => { if (way === 'type') ed.current?.focusEnd() }, [way])
   const box = useRef(null), [pad, setPad] = useState(null)               // measured once, so turning the tablet never moves the ink
@@ -53,7 +53,7 @@ export default function QuickCapture({ onSave, onClose, initialChecklist }) {
             ? <button className="btn" onClick={() => ed.current.task()}><ListChecks size={16} /> Checklist item</button>
             : <>
               <span className="seg"><button className={tool === 'pen' ? 'on' : ''} onClick={() => setTool('pen')} title="Pen"><Pen size={18} /></button><button className={tool === 'eraser' ? 'on' : ''} onClick={() => setTool('eraser')} title="Eraser"><Eraser size={18} /></button></span>
-              <button onClick={undo} disabled={busy} title="Undo"><Undo2 size={19} /></button><button onClick={redo} disabled={busy} title="Redo"><Redo2 size={19} /></button>
+              <button onClick={undo} disabled={busy || !canUndo} title="Undo"><Undo2 size={19} /></button><button onClick={redo} disabled={busy || !canRedo} title="Redo"><Redo2 size={19} /></button>
               <button className="btn" disabled={busy || !strokes.length} onClick={toText}><WandSparkles size={16} /> To text</button>
             </>}
           <span className="grow" />
